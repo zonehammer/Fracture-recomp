@@ -178,3 +178,86 @@ PPC_FUNC(sub_827677C8)
     __imp__sub_827677C8(ctx, base);
 }
 #endif
+
+// ---- Screen fade diagnostics (FR_TRACE_FADE=1, on for now) ----
+// After death the game respawns the player but its screen fade stays black.
+// The "Screen fade" component (constructor sub_8235C010): fadeColor +196,
+// fadeDuration +212, elapsed +216, fadeOut +220, bUseGameTime +221. Start:
+// sub_8235BF58 (this = the component). Per-frame update: sub_8235C0F0, on the
+// component's second base (this = component + 68: duration +144, elapsed +148,
+// alpha out +140, fadeOut +152, bUseGameTime +153). Logged: every start, and
+// each fading component's progress about once a second, with the game's two
+// frame clocks (0x8353E410 game time, 0x8353E420 real time).
+#if GAME_FR
+#include <chrono>
+#include <map>
+namespace
+{
+    float LdF(uint32_t a)
+    {
+        uint32_t v = fr::Ld32(a);
+        float f;
+        std::memcpy(&f, &v, 4);
+        return f;
+    }
+    double LdD(uint32_t a)
+    {
+        uint64_t v = (uint64_t(fr::Ld32(a)) << 32) | fr::Ld32(a + 4);
+        double d;
+        std::memcpy(&d, &v, 8);
+        return d;
+    }
+    bool TraceFade()
+    {
+        static const bool on = [] {
+            const char* v = std::getenv("FR_TRACE_FADE");
+            return !v || std::atoi(v) != 0;
+        }();
+        return on;
+    }
+    double Now()
+    {
+        using namespace std::chrono;
+        return duration<double>(steady_clock::now().time_since_epoch()).count();
+    }
+    std::mutex s_fadeLock;
+    std::map<uint32_t, double> s_fadeLogged;   // component -> last progress log
+}
+
+extern "C" void __imp__sub_8235BF58(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_8235BF58)
+{
+    uint32_t c = ctx.r3.u32;
+    if (TraceFade() && c)
+    {
+        fr::Log("Fade: start %08X - %s, duration %.2f s, %s time, colour %.2f %.2f %.2f %.2f, from lr %08X", c,
+                fr::Ld8(c + 220) ? "fade OUT (to colour)" : "fade IN (from colour)", LdF(c + 212),
+                fr::Ld8(c + 221) ? "game" : "real", LdF(c + 196), LdF(c + 200), LdF(c + 204), LdF(c + 208),
+                uint32_t(ctx.lr));
+        std::lock_guard lock(s_fadeLock);
+        s_fadeLogged[c] = 0;
+    }
+    __imp__sub_8235BF58(ctx, base);
+}
+
+extern "C" void __imp__sub_8235C0F0(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_8235C0F0)
+{
+    uint32_t s = ctx.r3.u32;
+    __imp__sub_8235C0F0(ctx, base);
+    if (!TraceFade() || !s)
+        return;
+    uint32_t c = s - 68;
+    double now = Now();
+    {
+        std::lock_guard lock(s_fadeLock);
+        double& last = s_fadeLogged[c];
+        if (now - last < 1.0)
+            return;
+        last = now;
+    }
+    fr::Log("Fade: %08X %s elapsed %.2f / %.2f s, alpha %.2f, %s time (clocks: game dt %.4f, real dt %.4f)", c,
+            fr::Ld8(s + 152) ? "out" : "in", LdF(s + 148), LdF(s + 144), LdF(s + 140), fr::Ld8(s + 153) ? "game" : "real",
+            LdD(0x8353E410), LdD(0x8353E420));
+}
+#endif
