@@ -2,6 +2,7 @@
 #include <vector>
 #include <mutex>
 #include "kernel.h"
+#include "game.h"
 #include "module.h"
 #include "objects.h"
 #include "input.h"
@@ -293,6 +294,20 @@ GUEST_IMPORT(XamNotifyCreateListener)
     {
         std::lock_guard lock(DispatchLock());
         s_listeners.push_back(l);
+#if GAME_FR
+        // The console's startup notifications, for the first listener that takes
+        // system ones (as Xenia does): system UI on and off, sign-in changed and
+        // input devices changed, each twice. Fracture's front end waits for the
+        // sign-in one before it leaves its first screen.
+        static bool s_startupSent = false;
+        if (!s_startupSent && (l->mask & 1))
+        {
+            s_startupSent = true;
+            for (auto [id, param] : { std::pair{ 0x09u, 1u }, { 0x09u, 0u }, { 0x0Au, 1u }, { 0x0Au, 1u },
+                                      { 0x12u, 0u }, { 0x12u, 0u }, { 0x13u, 0u }, { 0x13u, 0u } })
+                l->queue.push_back({ id, param });
+        }
+#endif
     }
     Log("XamNotifyCreateListener(mask 0x%llX) -> 0x%X", (unsigned long long)ctx.r3.u64, h);
     Ret(ctx, h);
