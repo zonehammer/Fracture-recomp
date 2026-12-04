@@ -79,3 +79,28 @@ PPC_FUNC(sub_82C7E590)
     __imp__sub_82C7E590(ctx, base);
 }
 #endif
+
+#if GAME_FR
+// Fracture: sub_82ADD6A0 builds the game camera's projection (r3 the camera:
+// near plane +120, FOV +128 through tan(), aspect +132; r4 the matrix), found
+// with Ctrl+F7 (projscan.txt: the 52.5-degree camera's matrices come from it).
+// The x and y scales it writes are multiplied by tan(52.5 / 2) / tan(fov / 2),
+// so the game's own zoom (aiming) stays relative to the chosen FOV. Only the
+// 16:9 game camera is touched, not square shadow / cube-map cameras.
+extern "C" void __imp__sub_82ADD6A0(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82ADD6A0)
+{
+    uint32_t out = ctx.r4.u32;
+    __imp__sub_82ADD6A0(ctx, base);
+    int fov = fr::options::CameraFov();
+    if (fov == 52 || !out)
+        return;
+    float x = LoadF(base, out), y = LoadF(base, out + 20);
+    if (!(x > 0.0f && y > 0.0f) || y / x < 1.2f || y / x > 2.6f)
+        return;
+    constexpr double kDegToHalfRad = 3.14159265358979 / 360.0;
+    float scale = float(std::tan(52.5 * kDegToHalfRad) / std::tan(fov * kDegToHalfRad));
+    StoreF(base, out, x * scale);
+    StoreF(base, out + 20, y * scale);
+}
+#endif

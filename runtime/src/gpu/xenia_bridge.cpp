@@ -1079,10 +1079,14 @@ namespace
                     fr::options::SetFov(pick);
             }
 #endif
-#if GAME_DS
+#if GAME_DS || GAME_FR
             {
                 int fov = fr::options::CameraFov(), pick = fov;
+#if GAME_FR
+                Row("Field of view", "Horizontal, in degrees. 52 is the game's own.");
+#else
                 Row("Field of view", "The game's camera field of view. 65 is the game's own.");
+#endif
                 ImGui::SliderInt("##camfov", &pick, 50, 110, "%d\xC2\xB0");
                 if (pick != fov)
                     fr::options::SetCameraFov(pick);
