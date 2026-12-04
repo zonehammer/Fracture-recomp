@@ -120,7 +120,9 @@ namespace
         uint32_t freeBlocks = read > write ? read - write : ringBlocks - write + read;
         uint32_t outGuest = PhysToGuest(c.OutputPtr());
 
-        for (int guard = 0; freeBlocks > frameBlocks && guard < 64; guard++)
+        // At least one frame's room (Xenia: write_count() >= frame size); a ring
+        // exactly one frame long (Fracture's FMOD streams) is written whole.
+        for (int guard = 0; freeBlocks >= frameBlocks && guard < 64; guard++)
         {
             if (!c.InputValid(0) && !c.InputValid(1))
                 break;

@@ -4,7 +4,9 @@
 // There is one storage device, the hard disk (id 1). Content lives in
 //   <hdd>/content/<title id>/<content type>/<file name>/
 // with the display name kept beside it in <file name>.name (UTF-16LE).
+#include <cstdlib>
 #include "kernel.h"
+#include "game.h"
 #include "fs.h"
 #include "log.h"
 #include "module.h"
@@ -60,23 +62,27 @@ namespace
 
     // A system dialog: XN_SYS_UI on, the answer a moment later, then XN_SYS_UI off,
     // as the dashboard does (titles often pause their own UI in between).
-    uint32_t RunDialog(const char* name, uint32_t ov, std::function<uint32_t()> answer)
+    // notify = false: no XN_SYS_UI at all, as for a dialog the console never shows.
+    uint32_t RunDialog(const char* name, uint32_t ov, std::function<uint32_t()> answer, bool notify = true)
     {
         Log("%s: answered automatically (no system UI)", name);
-        BroadcastNotification(XN_SYS_UI, 1);
+        if (notify)
+            BroadcastNotification(XN_SYS_UI, 1);
         if (!ov)
         {
             uint32_t r = answer();
-            BroadcastNotification(XN_SYS_UI, 0);
+            if (notify)
+                BroadcastNotification(XN_SYS_UI, 0);
             return r;
         }
         St32(ov + 0, ERROR_IO_PENDING);
-        std::thread([ov, answer] {
+        std::thread([ov, answer, notify] {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             uint32_t r = answer();
             CompleteOverlapped(ov, r, r, 0);
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            BroadcastNotification(XN_SYS_UI, 0);
+            if (notify)
+                BroadcastNotification(XN_SYS_UI, 0);
         }).detach();
         return ERROR_IO_PENDING;
     }
@@ -165,11 +171,20 @@ namespace
 GUEST_IMPORT(XamShowDeviceSelectorUI)
 {
     uint32_t deviceIdPtr = Arg(ctx, 4);
+    // With one storage device the console picks it without showing anything, so
+    // there's no XN_SYS_UI. Fracture pauses on XN_SYS_UI (its pause manager,
+    // 82757C58) and imposes that pause as soon as play starts: the pause menu over
+    // the first level that wouldn't close. FR_DEVICE_UI_NOTIFY=1 sends it again.
+#if GAME_FR
+    bool notify = std::getenv("FR_DEVICE_UI_NOTIFY") != nullptr;
+#else
+    bool notify = true;
+#endif
     Ret(ctx, RunDialog("XamShowDeviceSelectorUI", Arg(ctx, 5), [deviceIdPtr] {
         if (deviceIdPtr)
             St32(deviceIdPtr, kHddDeviceId);
         return ERROR_SUCCESS;
-    }));
+    }, notify));
 }
 
 // XamContentGetDeviceState(device_id, overlapped)

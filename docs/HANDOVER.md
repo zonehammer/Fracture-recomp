@@ -56,18 +56,26 @@ Later: `cd /d` into the repo, `git pull`, `python tools\build.py`, then run as a
 
 ## 4. State
 
-Headless (Linux, `FR_RENDERER=OFF`): boots, starts the engine's worker, loader, FMOD and
-XMA threads, sets up the GPU and presents at a steady 30 FPS. It then stays on its first
-screen: it polls the pad, but scripted presses change nothing, and no movie (.bik) is
-ever opened, not even the menu background (`streamed\Menus\mm_background.bik`).
-The main thread is in the game's frame loop (82D0C9C8 > 82C64C38 > ...); the workers are idle.
+Test 1 (user's PC, 4 Dec): builds, logos and intro videos play, sound works, menus work,
+a new game starts. Problems seen:
 
-Done so far beyond the template:
-- NtSignalAndWaitForSingleObjectEx (as Xenia).
-- NtQueryInformationFile class 26 (XCTD compression) -> STATUS_INVALID_PARAMETER (as Xenia).
-- The startup notifications Xenia sends the first listener (UI, sign-in, input devices).
+- **Pause menu over the first level that won't close** (fix pending test). Cause: the
+  game's profile manager (notification handler 827577C8) posts a PauseGameRequest for
+  every XN_SYS_UI (case at 82757C58), and the pause is imposed when play starts. Our
+  auto-answered storage device prompt sent XN_SYS_UI on/off; a console with one storage
+  device shows no prompt and sends nothing. Now silent for Fracture
+  (`FR_DEVICE_UI_NOTIFY=1` brings it back). Found with headless play plus gdb (break
+  on the pause request's type getter 822EAA38, guest lr at ctx+0x100).
+- **3-5 small green boxes flashing on the intro videos** (Bink). Not looked at yet.
 
-Next: the first Windows build shows what that screen is (snapshots in `build\runtime\frames`).
+Headless now reaches the menus and the intro of a new game: the XMA stand-in never wrote
+to an output ring exactly one frame long (FMOD's streams), so FMOD spun on its kicks
+(134 million in 2 minutes) and the title ignored START. Fixed (>= instead of >).
+
+Script to a new game headless:
+`FR_AUTOPRESS="START,WAIT:2,START,WAIT:2,START,WAIT:2,START,WAIT:2,START,WAIT:6,A,WAIT:2,UP,A,WAIT:10,A,WAIT:3,A,WAIT:3,A,WAIT:20,EXIT" FR_AUTOPRESS_DELAY=8`
+
+Diagnostics: `FR_TRACE_XAM=1` (system calls with args/results), `FR_NO_STARTUP_NOTIFY=1`.
 
 ## 5. Rules from the user
 
