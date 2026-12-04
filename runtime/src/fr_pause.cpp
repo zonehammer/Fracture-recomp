@@ -148,7 +148,18 @@ PPC_FUNC(sub_827677C8)
                     flag = 133;   // m_isNewOffOnly: on release
                 else if (a == "ShowScoreboard")
                     flag = 134;   // m_isOnOnly: while held
-                else if (starts("Start") || starts("Switch") || starts("Cycle") || starts("Show") || a == "Jump" ||
+                else if (starts("Start"))
+                {
+                    // Start* (fire, aim, sprint, grenade, use): every frame while
+                    // the button is held, so holding works; Stop* ends it on
+                    // release. FR_START_FLAG=132 (press only) / 0 (raw) to compare.
+                    static const int startFlag = [] {
+                        const char* v = std::getenv("FR_START_FLAG");
+                        return v ? std::atoi(v) : 134;
+                    }();
+                    flag = startFlag;
+                }
+                else if (starts("Switch") || starts("Cycle") || starts("Show") || a == "Jump" ||
                          a == "Melee" || a == "Stomp" || a == "useButton")
                     flag = 132;   // m_isNewOnOnly: on press
                 if (flag < 132 || flag > 135)
@@ -156,7 +167,8 @@ PPC_FUNC(sub_827677C8)
                 fr::St8(x + flag, 1);
                 static int logged = 0;
                 if (logged++ < 64)
-                    fr::Log("Binding %s: %s", a.c_str(), flag == 132 ? "on press" : flag == 133 ? "on release" : "while held");
+                    fr::Log("Binding %s: %s", a.c_str(),
+                            flag == 132 ? "on press" : flag == 133 ? "on release" : flag == 134 ? "while held" : "while released");
             }
     }
     __imp__sub_827677C8(ctx, base);
