@@ -190,6 +190,7 @@ PPC_FUNC(sub_827677C8)
 // frame clocks (0x8353E410 game time, 0x8353E420 real time).
 #if GAME_FR
 #include <chrono>
+#include <cstdio>
 #include <map>
 namespace
 {
@@ -230,6 +231,25 @@ PPC_FUNC(sub_8235BF58)
     uint32_t c = ctx.r3.u32;
     if (TraceFade() && c)
     {
+        // The guest call chain: back chain at 0(sp), each caller's LR saved at
+        // -8 of the frame above it.
+        char chain[256] = {};
+        {
+            size_t n = 0;
+            uint32_t sp = ctx.r1.u32;
+            for (int i = 0; i < 12 && sp && n + 10 < sizeof(chain); i++)
+            {
+                uint32_t up = fr::Ld32(sp);
+                if (up <= sp || up - sp > 0x10000)
+                    break;
+                uint32_t lr = fr::Ld32(up - 8);
+                if (lr < 0x82000000 || lr >= 0x84000000)
+                    break;
+                n += std::snprintf(chain + n, sizeof(chain) - n, " %08X", lr);
+                sp = up;
+            }
+        }
+        fr::Log("Fade: start chain:%s", chain);
         fr::Log("Fade: start %08X - %s, duration %.2f s, %s time, colour %.2f %.2f %.2f %.2f, from lr %08X", c,
                 fr::Ld8(c + 220) ? "fade OUT (to colour)" : "fade IN (from colour)", LdF(c + 212),
                 fr::Ld8(c + 221) ? "game" : "real", LdF(c + 196), LdF(c + 200), LdF(c + 204), LdF(c + 208),
