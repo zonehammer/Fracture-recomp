@@ -58,6 +58,7 @@ namespace fr
                 m_free[uint32_t(s + sz)] = uint32_t(blockEnd - (s + sz));
             m_used[uint32_t(s)] = uint32_t(sz);
             m_high = std::max<uint32_t>(m_high, uint32_t(s + sz));
+            m_highSeen.store(m_high, std::memory_order_relaxed);
             CommitBlock(uint32_t(s), uint32_t(sz));
             return uint32_t(s);
         }
@@ -82,6 +83,7 @@ namespace fr
             m_free[uint32_t(addr + sz)] = uint32_t(blockEnd - (addr + sz));
         m_used[addr] = uint32_t(sz);
         m_high = std::max<uint32_t>(m_high, uint32_t(addr + sz));
+        m_highSeen.store(m_high, std::memory_order_relaxed);
         CommitBlock(addr, uint32_t(sz));
         return true;
     }

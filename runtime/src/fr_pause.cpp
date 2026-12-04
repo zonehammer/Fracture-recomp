@@ -302,3 +302,29 @@ PPC_FUNC(sub_8235C0F0)
             LdD(0x8353E410), LdD(0x8353E420));
 }
 #endif
+
+// ---- Crash at the end of the tutorial ----
+// A turret's destructor (sub_82B3DC68, "PacTurret#97") passes its field +212 to
+// sub_82219C68, the refcounted-buffer release (count at +0, decrement, free at
+// zero). There that field holds 0x73003F10 - the same value every run, in the
+// system heap's range but above anything ever allocated there - so the read
+// faults (fracture.log, 2026-12-04, twice). A real buffer can't be there: such a
+// pointer is skipped (one buffer's count left as it was) instead of crashing.
+#if GAME_FR
+#include "memory.h"
+extern "C" void __imp__sub_82219C68(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82219C68)
+{
+    uint32_t p = ctx.r3.u32;
+    if (p >= 0x70000000u && p < 0x7F000000u && p >= fr::g_mem.system.High())
+    {
+        static std::atomic<int> s_logged{ 0 };
+        if (s_logged.fetch_add(1) < 8)
+            fr::Log("Release of a buffer at 0x%08X skipped: nothing was ever allocated there (from lr 0x%08X)", p,
+                    uint32_t(ctx.lr));
+        ctx.r3.u64 = 1;   // "still referenced"
+        return;
+    }
+    __imp__sub_82219C68(ctx, base);
+}
+#endif

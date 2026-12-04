@@ -14,6 +14,7 @@
 // (If the OS can't map at 4 KB granularity, the 0xE0000000 view falls back to
 // 0xE0000000+P; see Memory::eViewOffset.)
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -46,6 +47,8 @@ namespace fr
         // freed block, or never handed out). False if it isn't in this heap.
         bool Describe(uint32_t addr, char* out, size_t outSize);
         uint32_t Granularity() const { return m_granularity; }
+        // End of the highest block ever handed out (no lock; for cheap checks).
+        uint32_t High() const { return m_highSeen.load(std::memory_order_relaxed); }
         const char* Name() const { return m_name; }
 
     private:
@@ -59,6 +62,7 @@ namespace fr
         std::map<uint32_t, uint32_t> m_used; // addr -> size
         std::map<uint32_t, uint32_t> m_freed; // recently freed blocks (crash reports)
         uint32_t m_high = 0;                  // end of the highest block ever handed out
+        std::atomic<uint32_t> m_highSeen{ 0 };
     };
 
     struct Memory
