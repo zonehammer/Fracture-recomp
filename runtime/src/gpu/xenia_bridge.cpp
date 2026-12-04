@@ -1891,6 +1891,10 @@ namespace fr::renderer
         xe::gpu::fr_grain_ps_hash = 0x029708117BD45251ull;
         xe::gpu::fr_border_ps_hash = 1;   // (none)
 #endif
+        // Diagnostics: FR_SKIP_SHADER=<hash> never draws that shader (as the
+        // Shift+F9 pass probe does one at a time), e.g. to see behind a layer.
+        if (const char* v = std::getenv("FR_SKIP_SHADER"))
+            xe::gpu::fr_skip_shader = std::strtoull(v, nullptr, 16);
         // Diagnostics: which shader / constant the film grain slider scales.
         if (const char* v = std::getenv("FR_GRAIN_PS"))
             xe::gpu::fr_grain_ps_hash = std::strtoull(v, nullptr, 16);
