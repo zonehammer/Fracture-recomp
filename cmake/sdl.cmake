@@ -3,10 +3,16 @@
 # Only the joystick side is used: no audio or rendering (the video subsystem is
 # compiled, as SDL's Windows core needs it, but never started). Windows only; the
 # runtime falls back to XInput if SDL is missing or fails to start.
-# SDL 2.30 (tools/fetch_deps.py, for the DualSense Edge), else Xenia's 2.24.
-set(FR_SDL_DIR ${FR_ROOT}/thirdparty/SDL2)
-if(NOT EXISTS ${FR_SDL_DIR}/CMakeLists.txt)
-    set(FR_SDL_DIR ${FR_ROOT}/thirdparty/xenia/third_party/SDL2)
+# Xenia's SDL 2.24. (SDL 2.30, for the DualSense Edge, is on the list for later:
+# FR_SDL_230=ON builds the copy tools/fetch_deps.py fetches. Each version gets its
+# own build folder - a folder that held one version's generated headers breaks
+# the other's build.)
+option(FR_SDL_230 "Controllers through SDL 2.30 (thirdparty/SDL2)" OFF)
+set(FR_SDL_DIR ${FR_ROOT}/thirdparty/xenia/third_party/SDL2)
+set(FR_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-xenia)
+if(FR_SDL_230 AND EXISTS ${FR_ROOT}/thirdparty/SDL2/CMakeLists.txt)
+    set(FR_SDL_DIR ${FR_ROOT}/thirdparty/SDL2)
+    set(FR_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-230)
 endif()
 if(WIN32 AND EXISTS ${FR_SDL_DIR}/CMakeLists.txt)
     foreach(opt SDL_SHARED SDL_TEST SDL2_DISABLE_INSTALL SDL2_DISABLE_UNINSTALL SDL2_DISABLE_SDL2MAIN
@@ -24,7 +30,7 @@ if(WIN32 AND EXISTS ${FR_SDL_DIR}/CMakeLists.txt)
     set(SDL_STATIC_PIC OFF CACHE BOOL "" FORCE)
     # SDL 2.24 asks for CMake 3.0; CMake 4 refuses anything below 3.5 unless told.
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-    add_subdirectory(${FR_SDL_DIR} ${CMAKE_BINARY_DIR}/thirdparty/SDL2 EXCLUDE_FROM_ALL)
+    add_subdirectory(${FR_SDL_DIR} ${FR_SDL_BIN} EXCLUDE_FROM_ALL)
     set(FR_HAVE_SDL ON)
     message(STATUS "Controllers: SDL2 (PlayStation, Xbox and other pads)")
 else()

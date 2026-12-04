@@ -43,7 +43,8 @@ def fetch_sdl():
 
 
 def main():
-    fetch_sdl()
+    if "--sdl230" in sys.argv:
+        fetch_sdl()   # for -DFR_SDL_230=ON (DualSense Edge, later)
     run(["git", "submodule", "update", "--init", "--recursive", "thirdparty/XenonRecomp"])
     run(["git", "submodule", "update", "--init", "thirdparty/xenia"])
     run(["git", "submodule", "update", "--init", "--depth", "1"] + XENIA_DEPS,
