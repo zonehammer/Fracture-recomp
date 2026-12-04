@@ -624,6 +624,11 @@ namespace fr
                     Log("Input: Ctrl+F9 - saving this frame's textures to texdump");
                     renderer::RequestTextureDump();
                 }
+                else if (GetAsyncKeyState(VK_SHIFT) & 0x8000)
+                {
+                    Log("Input: Shift+F9 - pass probe (about 30 s; the screen flickers)");
+                    renderer::RequestPassProbe();
+                }
                 else
                 {
                     Log("Input: F9 - tracing the next 2 frames' draws to xenia_gpu.log");

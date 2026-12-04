@@ -2227,6 +2227,18 @@ namespace fr::renderer
 #endif
     }
 
+    void RequestPassProbe()
+    {
+        static std::atomic<bool> s_probing{ false };
+        if (!s_graphics || s_probing.exchange(true))
+            return;
+        fr::renderer_host::Log("Renderer: Shift+F9 - pass probe (skipping each shader in turn)");
+        os::StartThread([](void*) {
+            PassProbeThread(nullptr);
+            s_probing = false;
+        }, nullptr, 1 << 20);
+    }
+
     void RequestBurstCapture()
     {
         if (!s_graphics || s_burstRunning.exchange(true))

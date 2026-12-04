@@ -35,6 +35,10 @@ namespace fr::renderer
     void AchievementUnlocked();
     // F8: saves the next 48 presented frames to frames/burst_*.png (diagnostics).
     void RequestBurstCapture();
+    // Shift+F9: skip each shader in use in turn and log the screen's brightness
+    // each time (PASS PROBE lines in xenia_gpu.log), to find what draws a black
+    // or wrong layer.
+    void RequestPassProbe();
     // Hides the cursor over the game window while the mouse aims (any thread).
     void SetCursorHidden(bool hidden);
     // Guest vblank rate (60 Hz normally).
