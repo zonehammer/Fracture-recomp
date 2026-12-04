@@ -144,6 +144,10 @@ PPC_FUNC(sub_827677C8)
                 }();
                 if (a == "Crouch")
                     flag = crouchFlag;
+                // useButton (X): "Hold X to carry ..." needs the button's raw
+                // state too (on press only, the hold bar dropped at once).
+                else if (a == "useButton")
+                    continue;
                 else if (starts("Stop") || a == "InputStopUsing")
                     flag = 133;   // m_isNewOffOnly: on release
                 else if (a == "ShowScoreboard")
@@ -160,7 +164,7 @@ PPC_FUNC(sub_827677C8)
                     flag = startFlag;
                 }
                 else if (starts("Switch") || starts("Cycle") || starts("Show") || a == "Jump" ||
-                         a == "Melee" || a == "Stomp" || a == "useButton")
+                         a == "Melee" || a == "Stomp")
                     flag = 132;   // m_isNewOnOnly: on press
                 if (flag < 132 || flag > 135)
                     continue;
