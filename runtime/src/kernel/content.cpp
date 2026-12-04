@@ -14,6 +14,7 @@
 #include "../achievements.h"
 
 #include <chrono>
+#include <vector>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -712,6 +713,109 @@ namespace
     };
 }
 
+// Profile settings the title wrote (XamUserWriteProfileSettings), returned by
+// later reads as Xenia does: kept in game\hdd\profile_settings.bin so they
+// last between runs. Fracture keeps its player profile in TITLE_SPECIFIC1-3.
+namespace
+{
+    struct StoredSetting
+    {
+        uint8_t type = 0;
+        uint64_t value = 0;            // numbers (as the 8 data bytes)
+        std::vector<uint8_t> bytes;    // binary / unicode
+    };
+    std::mutex s_settingsLock;
+    std::map<uint32_t, StoredSetting> s_settings;
+    bool s_settingsLoaded = false;
+
+    fs::path SettingsFile() { return HddRoot() / "profile_settings.bin"; }
+
+    void LoadSettingsLocked()
+    {
+        if (s_settingsLoaded)
+            return;
+        s_settingsLoaded = true;
+        std::ifstream f(SettingsFile(), std::ios::binary);
+        uint32_t id, size;
+        uint8_t type;
+        uint64_t value;
+        while (f.read((char*)&id, 4) && f.read((char*)&type, 1) && f.read((char*)&value, 8) && f.read((char*)&size, 4))
+        {
+            if (size > (1u << 20))
+                break;
+            StoredSetting st{ type, value, std::vector<uint8_t>(size) };
+            if (size && !f.read((char*)st.bytes.data(), size))
+                break;
+            s_settings[id] = std::move(st);
+        }
+        if (!s_settings.empty())
+            Log("Profile settings: %zu loaded from %s", s_settings.size(), SettingsFile().string().c_str());
+    }
+
+    void SaveSettingsLocked()
+    {
+        std::error_code ec;
+        fs::create_directories(HddRoot(), ec);
+        fs::path tmp = SettingsFile();
+        tmp += ".tmp";
+        {
+            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+            for (auto& [id, st] : s_settings)
+            {
+                uint32_t size = uint32_t(st.bytes.size());
+                f.write((const char*)&id, 4);
+                f.write((const char*)&st.type, 1);
+                f.write((const char*)&st.value, 8);
+                f.write((const char*)&size, 4);
+                f.write((const char*)st.bytes.data(), size);
+            }
+        }
+        fs::rename(tmp, SettingsFile(), ec);
+    }
+}
+
+// X_USER_PROFILE_SETTING[count] (0x28 each): data at +0x18 { u8 type; pad[7]; union (8) }.
+static void StoreProfileSettings(uint32_t count, uint32_t settings)
+{
+    std::lock_guard lock(s_settingsLock);
+    LoadSettingsLocked();
+    for (uint32_t i = 0; i < count && i < 64; i++)
+    {
+        uint32_t s = settings + i * 0x28, id = Ld32(s + 0x10);
+        uint8_t type = Ld8(s + 0x18);
+        if (std::getenv("FR_TRACE_SETTINGS"))
+        {
+            char hex[0x28 * 2 + 1];
+            for (int b = 0; b < 0x28; b++)
+                std::snprintf(hex + b * 2, 3, "%02X", Ld8(s + b));
+            Log("Profile settings write %u/%u: %s", i, count, hex);
+        }
+        // The setting's type is in its id's top nibble (XAM's XPROFILE_SETTING
+        // ids: 0x63E83FFF = binary, TITLE_SPECIFIC1); titles often leave the
+        // data's own type byte 0 (Fracture writes its 1000-byte profile so).
+        if (type == 0)
+            type = uint8_t(id >> 28);
+        if (type == 0 || type > 7)
+            continue;
+        StoredSetting st;
+        st.type = type;
+        st.value = Ld64(s + 0x20);
+        if (type == 4 || type == 6)   // unicode / binary: { be32 size; be32 ptr; }
+        {
+            uint32_t size = Ld32(s + 0x20), ptr = Ld32(s + 0x24);
+            if (size > (1u << 20) || (size && !ptr))
+                continue;
+            st.bytes.resize(size);
+            if (size)
+                std::memcpy(st.bytes.data(), HostPtr(ptr), size);
+            st.value = 0;
+        }
+        Log("Profile settings: %08X (type %u, %zu bytes) written", id, type, st.bytes.size());
+        s_settings[id] = std::move(st);
+    }
+    SaveSettingsLocked();
+}
+
 // XamUserReadProfileSettings(title_id, user, xuid_count, xuids*, setting_count, setting_ids*,
 //                            buffer_size*, buffer, overlapped)
 // Buffer: { be32 count; be32 settings_ptr; } then X_USER_PROFILE_SETTING[count] (0x28 each):
@@ -728,7 +832,17 @@ GUEST_IMPORT(XamUserReadProfileSettings)
     if (have && !buffer)
         return Ret(ctx, ERROR_INVALID_PARAMETER);
 
-    uint32_t needed = 8 + count * 0x28 * (xuidCount ? xuidCount : 1);
+    std::lock_guard settingsLock(s_settingsLock);
+    LoadSettingsLocked();
+    uint32_t dataBytes = 0;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        auto it = s_settings.find(Ld32(ids + i * 4));
+        if (it != s_settings.end())
+            dataBytes += uint32_t(it->second.bytes.size());
+    }
+    uint32_t headers = 8 + count * 0x28 * (xuidCount ? xuidCount : 1);
+    uint32_t needed = headers + dataBytes * (xuidCount ? xuidCount : 1);
     if (!buffer || have < needed)
     {
         if (!have)
@@ -739,6 +853,7 @@ GUEST_IMPORT(XamUserReadProfileSettings)
         return Ret(ctx, Finish(ov, ERROR_NO_SUCH_USER));
 
     Zero(buffer, needed);
+    uint32_t dataAt = buffer + headers;
     St32(buffer, count);
     St32(buffer + 4, buffer + 8);
     for (uint32_t i = 0; i < count; i++)
@@ -749,6 +864,24 @@ GUEST_IMPORT(XamUserReadProfileSettings)
         else
             St32(s + 8, user);
         St32(s + 0x10, id);
+        if (auto it = s_settings.find(id); it != s_settings.end())
+        {
+            const StoredSetting& st = it->second;
+            St32(s + 0, (id >> 16) == 0x63E8 ? 2 : 1);   // from: title-specific (2) or profile (1)
+            St8(s + 0x18, st.type);
+            if (st.type == 4 || st.type == 6)
+            {
+                uint32_t size = uint32_t(st.bytes.size());
+                St32(s + 0x20, size);
+                St32(s + 0x24, size ? dataAt : 0);
+                if (size)
+                    std::memcpy(HostPtr(dataAt), st.bytes.data(), size);
+                dataAt += size;
+            }
+            else
+                St64(s + 0x20, st.value);
+            continue;
+        }
         for (auto& d : kDefaults)
         {
             if (d.id == id)
@@ -763,11 +896,19 @@ GUEST_IMPORT(XamUserReadProfileSettings)
     Ret(ctx, Finish(ov, ERROR_SUCCESS));
 }
 
-// XamUserWriteProfileSettings(user, setting_count, settings*, overlapped): accepted, not stored yet.
+// XamUserWriteProfileSettings(title_id, user, setting_count, settings*, overlapped)
+// (as Xenia has it). The overlapped is the fifth argument: completing the
+// fourth wrote over the game's settings array (its TITLE_SPECIFIC1 blob) and
+// left the real request pending.
 GUEST_IMPORT(XamUserWriteProfileSettings)
 {
-    TraceCall("XamUserWriteProfileSettings", ctx, "not persisted yet");
-    Ret(ctx, Finish(Arg(ctx, 3), ERROR_SUCCESS));
+    uint32_t user = Arg(ctx, 1), count = Arg(ctx, 2), settings = Arg(ctx, 3), ov = Arg(ctx, 4);
+    if (!count || !settings)
+        return Ret(ctx, ERROR_INVALID_PARAMETER);
+    if (user != 0)
+        return Ret(ctx, Finish(ov, ERROR_NO_SUCH_USER));
+    StoreProfileSettings(count, settings);
+    Ret(ctx, Finish(ov, ERROR_SUCCESS));
 }
 
 // ---------------------------------------------------------------------------

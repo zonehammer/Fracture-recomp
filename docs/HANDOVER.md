@@ -59,13 +59,23 @@ Later: `cd /d` into the repo, `git pull`, `python tools\build.py`, then run as a
 Test 1 (user's PC, 4 Dec): builds, logos and intro videos play, sound works, menus work,
 a new game starts. Problems seen:
 
-- **Pause menu over the first level that won't close** (fix pending test). Cause: the
-  game's profile manager (notification handler 827577C8) posts a PauseGameRequest for
-  every XN_SYS_UI (case at 82757C58), and the pause is imposed when play starts. Our
-  auto-answered storage device prompt sent XN_SYS_UI on/off; a console with one storage
-  device shows no prompt and sends nothing. Now silent for Fracture
-  (`FR_DEVICE_UI_NOTIFY=1` brings it back). Found with headless play plus gdb (break
-  on the pause request's type getter 822EAA38, guest lr at ctx+0x100).
+- **Pause menu over the first level that wouldn't close: fixed** (fr_pause.cpp).
+  The game's action map ("Default", 32 bindings) hands every bound action to its
+  handler every frame; handlers look at the action's value, but
+  PauseMenuComponent::ShowPauseMenu (sub_82E33E78) doesn't, so the menu opened as
+  play started and reopened every frame (Resume did nothing). The bindings'
+  trigger flags (m_isNewOnOnly / m_isNewOffOnly / m_isOnOnly / m_isOffOnly at
+  +132..135) all load as false on our runtime - root cause not found yet. The
+  hook lets ShowPauseMenu through only when its action data (weak_ptr in r4;
+  px+12 = data+8; value +12, previous +16) goes from up to down. Verified
+  headless: no pause by itself; Start opens; Resume closes; repeatable.
+  FR_ALLOW_AUTO_PAUSE=1 turns the hook off. Watch for other actions misbehaving
+  for the same reason (Start/Stop pairs like StartSprint/StopSprint run every frame).
+- XamUserWriteProfileSettings took the 4th argument as the overlapped (it is the
+  settings array; the 5th is the overlapped), so it overwrote the game's
+  TITLE_SPECIFIC1 settings and never completed the request. Fixed; written settings
+  are kept in game\hdd\profile_settings.bin and returned by later reads (type from
+  the setting id when the title leaves it 0, as Fracture does for its 1000-byte blob).
 - **3-5 small green boxes flashing on the intro videos** (Bink). Not looked at yet.
 
 Headless now reaches the menus and the intro of a new game: the XMA stand-in never wrote
@@ -75,7 +85,10 @@ to an output ring exactly one frame long (FMOD's streams), so FMOD spun on its k
 Script to a new game headless:
 `FR_AUTOPRESS="START,WAIT:2,START,WAIT:2,START,WAIT:2,START,WAIT:2,START,WAIT:6,A,WAIT:2,UP,A,WAIT:10,A,WAIT:3,A,WAIT:3,A,WAIT:20,EXIT" FR_AUTOPRESS_DELAY=8`
 
-Diagnostics: `FR_TRACE_XAM=1` (system calls with args/results), `FR_NO_STARTUP_NOTIFY=1`.
+Diagnostics: `FR_TRACE_XAM=1` (system calls with args/results), `FR_NO_STARTUP_NOTIFY=1`,
+`FR_NO_UI_NOTIFY=1`, `FR_PADS_ALL=1`, `FR_SIGNIN_LIVE=1`, `FR_NOTIFY_AT="sec:id:param,..."`,
+`FR_TRACE_SETTINGS=1`, `FR_ALLOW_AUTO_PAUSE=1`. Headless pause check: the log's
+"Pause menu: N calls ... ignored" lines stop while the game is paused.
 
 ## 5. Rules from the user
 

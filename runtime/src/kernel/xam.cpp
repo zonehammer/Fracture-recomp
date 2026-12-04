@@ -1,5 +1,9 @@
 // XAM: users, input, notifications, loader, title/module info, console settings.
 #include <cstdlib>
+#include <cstdio>
+#include <string>
+#include <chrono>
+#include <thread>
 #include <vector>
 #include <mutex>
 #include "kernel.h"
@@ -228,6 +232,7 @@ GUEST_IMPORT(XamInputGetCapabilities)
 // menu quit). Keyboard keys are already mapped in.
 namespace fr { std::atomic<uint16_t> g_guestPadButtons{ 0 }; }
 
+
 // XamInputGetState(user, flags, X_INPUT_STATE*)
 GUEST_IMPORT(XamInputGetState)
 {
@@ -317,6 +322,33 @@ GUEST_IMPORT(XamNotifyCreateListener)
                     l->queue.push_back({ id, param });
         }
 #endif
+    }
+    // FR_NOTIFY_AT="<seconds>:<id hex>:<param>,..." (diagnostics): broadcast
+    // notifications at set times after the first listener appears.
+    static bool s_scheduled = false;
+    if (!s_scheduled)
+    {
+        s_scheduled = true;
+        if (const char* spec = std::getenv("FR_NOTIFY_AT"))
+        {
+            std::string all(spec);
+            std::thread([all] {
+                double done = 0;
+                for (size_t p = 0; p < all.size();)
+                {
+                    size_t e = all.find(',', p);
+                    if (e == std::string::npos) e = all.size();
+                    double at = 0; unsigned id = 0, param = 0;
+                    std::sscanf(all.substr(p, e - p).c_str(), "%lf:%x:%u", &at, &id, &param);
+                    if (at > done)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(int64_t((at - done) * 1000)));
+                    done = std::max(done, at);
+                    Log("Notify (FR_NOTIFY_AT): id 0x%X param %u", id, param);
+                    BroadcastNotification(id, param);
+                    p = e + 1;
+                }
+            }).detach();
+        }
     }
     Log("XamNotifyCreateListener(mask 0x%llX) -> 0x%X", (unsigned long long)ctx.r3.u64, h);
     Ret(ctx, h);
