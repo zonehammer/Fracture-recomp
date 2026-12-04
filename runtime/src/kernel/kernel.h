@@ -15,7 +15,49 @@
 #include "log.h"
 #include "memory.h"
 
-#define GUEST_IMPORT(name) PPC_FUNC(__imp__##name)  // C++ linkage, matching PPC_EXTERN_FUNC in the generated code
+namespace fr
+{
+    // FR_TRACE_XAM=1 logs the system-software imports (Xam*, XNotify*, XMsg*, XInput*,
+    // Xex*, XUser*, XContent*) with their arguments and results; FR_TRACE_XAM=all logs
+    // every import. A call identical to the last one of that import (same caller,
+    // arguments and result) is only counted, so polling doesn't flood the log.
+    extern int g_importTrace;   // 0 off, 1 system software, 2 all
+    bool ImportTraceWanted(const char* name);
+    void ImportTraceLog(const char* name, PPCContext& ctx, const uint64_t* args, uint32_t lr);
+    struct ImportTrace
+    {
+        const char* name;
+        PPCContext& ctx;
+        uint64_t args[6];
+        uint32_t lr;
+        bool on;
+        ImportTrace(const char* n, PPCContext& c) : name(n), ctx(c), lr(uint32_t(c.lr)), on(g_importTrace && ImportTraceWanted(n))
+        {
+            if (on)
+            {
+                args[0] = c.r3.u64; args[1] = c.r4.u64; args[2] = c.r5.u64;
+                args[3] = c.r6.u64; args[4] = c.r7.u64; args[5] = c.r8.u64;
+            }
+        }
+        ~ImportTrace()
+        {
+            if (on)
+                ImportTraceLog(name, ctx, args, lr);
+        }
+    };
+}
+
+// Each import is a thin wrapper (C++ linkage, matching PPC_EXTERN_FUNC in the generated
+// code) around its body, so FR_TRACE_XAM can log calls and results (fr::ImportTrace).
+#define GUEST_IMPORT(name)                                                     \
+    static void fr_import_##name(PPCContext& __restrict ctx, uint8_t* base);   \
+    PPC_FUNC(__imp__##name)                                                    \
+    {                                                                          \
+        fr::ImportTrace trace_(#name, ctx);                                    \
+        fr_import_##name(ctx, base);                                           \
+    }                                                                          \
+    static void fr_import_##name(PPCContext& __restrict ctx, [[maybe_unused]] uint8_t* base)
+
 
 namespace fr
 {

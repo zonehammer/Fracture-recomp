@@ -1,4 +1,5 @@
 // XAM: users, input, notifications, loader, title/module info, console settings.
+#include <cstdlib>
 #include <vector>
 #include <mutex>
 #include "kernel.h"
@@ -300,7 +301,8 @@ GUEST_IMPORT(XamNotifyCreateListener)
         // input devices changed, each twice. Fracture's front end waits for the
         // sign-in one before it leaves its first screen.
         static bool s_startupSent = false;
-        if (!s_startupSent && (l->mask & 1))
+        // FR_NO_STARTUP_NOTIFY=1 leaves them out (diagnostics).
+        if (!s_startupSent && (l->mask & 1) && !std::getenv("FR_NO_STARTUP_NOTIFY"))
         {
             s_startupSent = true;
             for (auto [id, param] : { std::pair{ 0x09u, 1u }, { 0x09u, 0u }, { 0x0Au, 1u }, { 0x0Au, 1u },
