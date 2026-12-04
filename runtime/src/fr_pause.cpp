@@ -268,10 +268,10 @@ PPC_FUNC(sub_8235C0F0)
     // starts the fade-in, so the screen stays black over a running game (fade
     // logs, 2026-12-04). A fade-out that has sat finished for this long is
     // turned into a fade-in from the same colour. FR_FADE_LIFT_SECONDS
-    // (default 3; 0 = off).
+    // (default 2; 0 = off).
     static const float lift = [] {
         const char* v = std::getenv("FR_FADE_LIFT_SECONDS");
-        return v ? float(std::atof(v)) : 3.0f;
+        return v ? float(std::atof(v)) : 2.0f;
     }();
     if (s && lift > 0 && fr::Ld8(s + 152))
     {
