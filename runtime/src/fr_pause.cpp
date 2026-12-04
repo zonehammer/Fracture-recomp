@@ -135,14 +135,23 @@ PPC_FUNC(sub_827677C8)
                 std::string a = GuestString(x + 36);
                 auto starts = [&](const char* p) { return a.rfind(p, 0) == 0; };
                 int flag = -1;
-                if (starts("Stop") || a == "InputStopUsing")
+                // Crouch: the game tells hold from toggle mode itself, from the
+                // button's raw state (on while held, off on release) - left as it
+                // is, like the sticks. FR_CROUCH_FLAG=132/133/134 to try another.
+                static const int crouchFlag = [] {
+                    const char* v = std::getenv("FR_CROUCH_FLAG");
+                    return v ? std::atoi(v) : -1;
+                }();
+                if (a == "Crouch")
+                    flag = crouchFlag;
+                else if (starts("Stop") || a == "InputStopUsing")
                     flag = 133;   // m_isNewOffOnly: on release
                 else if (a == "ShowScoreboard")
                     flag = 134;   // m_isOnOnly: while held
                 else if (starts("Start") || starts("Switch") || starts("Cycle") || starts("Show") || a == "Jump" ||
-                         a == "Melee" || a == "Stomp" || a == "Crouch" || a == "useButton")
+                         a == "Melee" || a == "Stomp" || a == "useButton")
                     flag = 132;   // m_isNewOnOnly: on press
-                if (flag < 0)
+                if (flag < 132 || flag > 135)
                     continue;
                 fr::St8(x + flag, 1);
                 static int logged = 0;
