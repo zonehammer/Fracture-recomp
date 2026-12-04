@@ -1029,8 +1029,17 @@ namespace fr
 #endif
     }
 
+    // FR_PADS_ALL=1 (diagnostics): controllers 2-4 read as connected and at rest.
+    static bool AllPadsConnected()
+    {
+        static const bool on = std::getenv("FR_PADS_ALL") != nullptr;
+        return on;
+    }
+
     bool HostPadConnected(uint32_t user)
     {
+        if (user < 4 && AllPadsConnected())
+            return true;
 #if FR_HAVE_SDL
         if (SdlReady())
         {
@@ -1049,7 +1058,7 @@ namespace fr
     bool HostPadGetState(uint32_t user, HostPadState& out)
     {
         out = {};
-        bool connected = false;
+        bool connected = user < 4 && AllPadsConnected();
 #if FR_HAVE_SDL
         bool viaSdl = SdlReady();
         if (viaSdl)

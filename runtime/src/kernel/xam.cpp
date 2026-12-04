@@ -157,7 +157,9 @@ constexpr uint64_t kXuid = 0xB13EBABEBABEBABEull;
 
 GUEST_IMPORT(XamUserGetSigninState)
 {
-    Ret(ctx, Arg(ctx, 0) == 0 ? 1 /* signed in locally */ : 0);
+    // FR_SIGNIN_LIVE=1 (diagnostics): signed in to Xbox Live (2) instead of locally (1).
+    static const uint32_t s_state = std::getenv("FR_SIGNIN_LIVE") ? 2 : 1;
+    Ret(ctx, Arg(ctx, 0) == 0 ? s_state : 0);
 }
 
 // XamUserGetXUID(user, type_mask, u64* xuid)
@@ -278,6 +280,10 @@ static std::vector<std::weak_ptr<KNotifyListener>> s_listeners; // dispatcher lo
 void fr::BroadcastNotification(uint32_t id, uint32_t param)
 {
     uint64_t bit = 1ull << ((id >> 25) & 0x3F);
+    // FR_NO_UI_NOTIFY=1 (diagnostics): never tell the game a system screen opened or closed.
+    static const bool s_noUi = std::getenv("FR_NO_UI_NOTIFY") != nullptr;
+    if (s_noUi && id == 0x09)
+        return;
     {
         std::lock_guard lock(DispatchLock());
         for (auto& w : s_listeners)
@@ -307,7 +313,8 @@ GUEST_IMPORT(XamNotifyCreateListener)
             s_startupSent = true;
             for (auto [id, param] : { std::pair{ 0x09u, 1u }, { 0x09u, 0u }, { 0x0Au, 1u }, { 0x0Au, 1u },
                                       { 0x12u, 0u }, { 0x12u, 0u }, { 0x13u, 0u }, { 0x13u, 0u } })
-                l->queue.push_back({ id, param });
+                if (!(id == 0x09 && std::getenv("FR_NO_UI_NOTIFY")))
+                    l->queue.push_back({ id, param });
         }
 #endif
     }
