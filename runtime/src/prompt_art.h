@@ -880,4 +880,151 @@ namespace fr::prompt_art
         EncodeDxt5(px.data(), w, h, dds + 128);
         return true;
     }
+
+    // ---- Fracture's icons (prompts.cpp) ----
+    // A 32x32 face button: a round glossy orb, its colour says which.
+    inline Symbol FaceByColour(const Rgba* px, int w, int h)
+    {
+        int n = 0;
+        double r = 0, g = 0, b = 0;
+        for (int i = 0; i < w * h; i++)
+        {
+            const Rgba& p = px[i];
+            if (p.a < 200)
+                continue;
+            n++;
+            int mx = std::max({ p.r, p.g, p.b }), mn = std::min({ p.r, p.g, p.b });
+            if (mx - mn < 40)
+                continue;   // the white letter / grey rim
+            r += p.r; g += p.g; b += p.b;
+        }
+        if (n < w * h * 0.4 || n > w * h * 0.9)
+            return Symbol::None;
+        double s = r + g + b;
+        if (s <= 0)
+            return Symbol::None;
+        r /= s; g /= s; b /= s;
+        if (b > 0.45 && b > r && b > g) return Symbol::Square;            // X blue
+        if (g > 0.45 && g > r && g > b) return Symbol::Cross;             // A green
+        if (r > 0.5 && g < 0.3) return Symbol::Circle;                    // B red
+        if (r > 0.33 && g > 0.33 && b < 0.22) return Symbol::Triangle;    // Y yellow
+        return Symbol::None;
+    }
+
+    // Paint over the lettering (pixels much darker than a light shape, or much
+    // lighter than a dark one) with the shape around it, then draw the label.
+    inline bool Relabel(Rgba* px, int w, int h, const Label& label)
+    {
+        auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };
+        std::vector<int> ls;
+        for (int i = 0; i < w * h; i++)
+            if (px[i].a >= 200)
+                ls.push_back(lum(px[i]));
+        if (int(ls.size()) < w * h / 5)
+            return false;
+        std::nth_element(ls.begin(), ls.begin() + ls.size() / 2, ls.end());
+        int body = ls[ls.size() / 2];
+        bool light = body > 128;
+        // Only well inside the shape: its dark outline isn't lettering.
+        std::vector<uint8_t> inner(size_t(w) * h, 0);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                bool in = true;
+                for (int dy = -3; dy <= 3 && in; dy++)
+                    for (int dx = -3; dx <= 3 && in; dx++)
+                    {
+                        int xx = x + dx, yy = y + dy;
+                        in = xx >= 0 && yy >= 0 && xx < w && yy < h && px[yy * w + xx].a >= 200;
+                    }
+                inner[y * w + x] = in;
+            }
+        std::vector<uint8_t> text(size_t(w) * h, 0);
+        int x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+        double tr = 0, tg = 0, tb = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                const Rgba& p = px[y * w + x];
+                int l = lum(p);
+                if (!inner[y * w + x] || (light ? l > body - 70 : l < body + 60))
+                    continue;
+                text[y * w + x] = 1;
+                x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+                tr += p.r; tg += p.g; tb += p.b; n++;
+            }
+        if (n < 6)
+            return false;
+        Rgba ink{ uint8_t(tr / n), uint8_t(tg / n), uint8_t(tb / n), 255 };
+        // Their anti-aliased edges too (two pixels out, anything off the body tone).
+        std::vector<uint8_t> fill = text;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (!text[y * w + x] && inner[y * w + x])
+                {
+                    bool near = false;
+                    for (int dy = -2; dy <= 2 && !near; dy++)
+                        for (int dx = -2; dx <= 2 && !near; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            near = xx >= 0 && yy >= 0 && xx < w && yy < h && text[yy * w + xx];
+                        }
+                    if (near && std::abs(lum(px[y * w + x]) - body) > 12)
+                        fill[y * w + x] = 2;
+                }
+        // Fill from the edges inwards with the average of filled neighbours.
+        for (int pass = 0; pass < 64; pass++)
+        {
+            bool left = false;
+            std::vector<uint8_t> next = fill;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (!fill[y * w + x])
+                        continue;
+                    int k = 0, r = 0, g = 0, b = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h || fill[yy * w + xx] || px[yy * w + xx].a < 128)
+                                continue;
+                            const Rgba& q = px[yy * w + xx];
+                            r += q.r; g += q.g; b += q.b; k++;
+                        }
+                    if (!k)
+                    {
+                        left = true;
+                        continue;
+                    }
+                    Rgba& p = px[y * w + x];
+                    p.r = uint8_t(r / k); p.g = uint8_t(g / k); p.b = uint8_t(b / k);
+                    next[y * w + x] = 0;
+                }
+            fill.swap(next);
+            if (!left)
+                break;
+        }
+        // The new label where the old one was, in its colour (bold, like the game's).
+        float cx = (x0 + x1 + 1) * 0.5f, cy = (y0 + y1 + 1) * 0.5f;
+        float bw = std::max((x1 - x0 + 1) * 1.2f, w * 0.72f), bh = (y1 - y0 + 1) * 1.3f;
+        std::vector<Seg> segs;
+        std::vector<Box> boxes;
+        float width = 1.5f;
+        LabelStrokes(label, cx, cy, bw, bh, segs, boxes, width);
+        width *= 1.3f;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                Rgba& p = px[y * w + x];
+                if (p.a == 0)
+                    continue;
+                float c = Coverage(float(x), float(y), segs, width, cx, cy, 0, &boxes);
+                p.r = uint8_t(p.r + (ink.r - p.r) * c);
+                p.g = uint8_t(p.g + (ink.g - p.g) * c);
+                p.b = uint8_t(p.b + (ink.b - p.b) * c);
+            }
+        return true;
+    }
+
 }

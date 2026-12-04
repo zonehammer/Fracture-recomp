@@ -820,8 +820,15 @@ constexpr uint32_t kPm4XeSwap = 0x64;
 namespace fr::fnc { void FrameTick(); }
 #endif
 
+#if GAME_FR
+namespace fr::prompts { void OnFrame(); }
+#endif
+
 static void NotePerformance()
 {
+#if GAME_FR
+    fr::prompts::OnFrame();   // button icons follow the input device
+#endif
 #if GAME_FNC
     fr::fnc::FrameTick();
 #endif

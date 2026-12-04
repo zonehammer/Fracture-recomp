@@ -12,6 +12,8 @@ namespace fr::prompts
 {
     void WorldTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
                           uint32_t endian, uint32_t pitch);
+    void FrTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
+                       uint32_t endian, uint32_t pitch);
 }
 namespace fr::outfit
 {
@@ -73,6 +75,10 @@ namespace fr::renderer_host
                           uint32_t endian, uint32_t pitch, uint32_t mipPhys, uint8_t* mipData, uint32_t mipSize,
                           uint32_t baseSize)
     {
+#if GAME_FR
+        // Fracture's button icons (matched by content, redrawn for the input device).
+        fr::prompts::FrTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
+#endif
 #if GAME_WET
         // WET's in-world button prompts and Rubi's textures (matched by content).
         fr::prompts::WorldTextureSeen(phys, data, format, w, h, tiled, endian, pitch);

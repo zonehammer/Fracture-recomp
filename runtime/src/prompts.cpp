@@ -30,6 +30,7 @@
 #include "prompt_art_ps.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -460,3 +461,211 @@ namespace fr::prompts
         return KeyboardLabel(sym, label);
     }
 }
+
+// ---- Fracture: the button icons are small DXT5 textures in memory ----
+// Each icon is its own texture (Ctrl+F9 dumps, 2026-12-04): the shoulder and
+// trigger buttons and Back 48x48 (light grey shape, black lettering), LS / RS and
+// the D-pad 40x40 (dark disc, light lettering), the face buttons 32x32 glossy
+// orbs (X blue; A, B and Y told apart by colour). They're recognised when a draw
+// first reads them (the GPU emulation's texture hook) by a hash of the base level
+// - or for a face button by its colour - and redrawn in place: the old lettering
+// painted over with the shape around it, the new label (L1 / R2 / L3 / a key
+// name / a mouse) in the lettering's colour, or a PlayStation symbol on the orb.
+// The original is kept, so the art follows the input device: no controller ->
+// keyboard / mouse, a PlayStation controller -> PlayStation, else Xbox; checked
+// twice a second (OnFrame), and the textures are looked at again when it changes.
+#if GAME_FR
+#include "gpu/renderer.h"
+namespace
+{
+    using fr::prompt_art::Rgba;
+    using fr::prompt_art::Symbol;
+
+    enum class FrKind { Face, Label };
+    struct FrIcon
+    {
+        Symbol sym = Symbol::None;
+        FrKind kind = FrKind::Label;
+        uint32_t w = 0, h = 0;
+        std::vector<uint8_t> original;   // linear DXT5 blocks, little-endian
+        uint64_t written = 0;            // hash of what's in memory now
+        int art = -1;
+    };
+    std::mutex s_frLock;
+    std::unordered_map<uint32_t, FrIcon> s_frIcons;   // physical address -> icon
+    std::atomic<int> s_frArt{ -1 };
+
+    uint64_t Fnv(const uint8_t* p, size_t n)
+    {
+        uint64_t h = 0xcbf29ce484222325ull;
+        for (size_t i = 0; i < n; i++)
+            h = (h ^ p[i]) * 0x100000001b3ull;
+        return h;
+    }
+
+    Symbol KnownIcon(uint64_t hash, uint32_t w, uint32_t h)
+    {
+        static const struct { uint64_t hash; uint32_t w, h; Symbol sym; } kIcons[] = {
+            { 0x9c6bfbd938503ef6ull, 48, 48, Symbol::R2 },      // RT
+            { 0xb92dfd1b93d970b6ull, 48, 48, Symbol::R1 },      // RB
+            { 0xf33913d5275329f6ull, 48, 48, Symbol::L2 },      // LT
+            { 0x8a91ee02f6e17fb9ull, 48, 48, Symbol::L1 },      // LB
+            { 0x2191fb99fa6ca368ull, 48, 48, Symbol::Back },    // Back (arrow)
+            { 0xeed5a4943c4930dbull, 40, 40, Symbol::LPress },  // LS
+            { 0x1c45e62520d5b93cull, 40, 40, Symbol::RPress },  // RS
+            { 0x6e01160fcc50e6a4ull, 32, 32, Symbol::Square },  // X
+        };
+        for (auto& i : kIcons)
+            if (i.hash == hash && i.w == w && i.h == h)
+                return i.sym;
+        return Symbol::None;
+    }
+
+    const char* PlayStationName(Symbol s)
+    {
+        switch (s)
+        {
+        case Symbol::L1: return "L1";
+        case Symbol::R1: return "R1";
+        case Symbol::L2: return "L2";
+        case Symbol::R2: return "R2";
+        case Symbol::LPress: return "L3";
+        case Symbol::RPress: return "R3";
+        default: return nullptr;
+        }
+    }
+
+    void FrLinear(const uint8_t* tiled, uint32_t pitch, uint32_t bw, uint32_t bh, std::vector<uint8_t>& out)
+    {
+        out.resize(size_t(bw) * bh * 16);
+        for (uint32_t y = 0; y < bh; y++)
+            for (uint32_t x = 0; x < bw; x++)
+            {
+                const uint8_t* s = tiled + Tiled2D(x, y, pitch, 4);
+                uint8_t* d = &out[(y * bw + x) * 16];
+                for (int i = 0; i < 16; i += 2)
+                {
+                    d[i] = s[i + 1];
+                    d[i + 1] = s[i];
+                }
+            }
+    }
+
+    void FrStore(uint32_t phys, uint8_t* tiled, uint32_t pitch, uint32_t bw, uint32_t bh, const std::vector<uint8_t>& lin)
+    {
+        fr::PrepareHostWrite(0xA0000000u + phys, pitch * ((bh + 31) & ~31u) * 16);
+        for (uint32_t y = 0; y < bh; y++)
+            for (uint32_t x = 0; x < bw; x++)
+            {
+                uint8_t* d = tiled + Tiled2D(x, y, pitch, 4);
+                const uint8_t* s = &lin[(y * bw + x) * 16];
+                for (int i = 0; i < 16; i += 2)
+                {
+                    d[i] = s[i + 1];
+                    d[i + 1] = s[i];
+                }
+            }
+    }
+}
+
+namespace fr::prompts
+{
+    void FrTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
+                       uint32_t endian, uint32_t pitch)
+    {
+        using namespace fr::prompt_art;
+        constexpr uint32_t kDxt5 = 20;
+        if (format != kDxt5 || !tiled || endian != 1 || w != h || (w != 32 && w != 40 && w != 48))
+            return;
+        uint32_t bw = w / 4, bh = h / 4;
+        std::vector<uint8_t> lin;
+        FrLinear(data, pitch, bw, bh, lin);
+        uint64_t hash = Fnv(lin.data(), lin.size());
+        int art = int(WantedArt());
+        std::lock_guard lock(s_frLock);
+        auto it = s_frIcons.find(phys);
+        if (it != s_frIcons.end() && it->second.written == hash)
+        {
+            if (it->second.art == art)
+                return;   // ours, still wanted
+        }
+        else
+        {
+            // New here (or the game loaded something else at this address).
+            FrIcon icon;
+            icon.sym = KnownIcon(hash, w, h);
+            icon.kind = FrKind::Label;
+            if (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32))
+            {
+                std::vector<Rgba> px(w * h);
+                DecodeDxt5(lin.data(), int(w), int(h), px.data());
+                icon.sym = fr::prompt_art::FaceByColour(px.data(), int(w), int(h));
+                icon.kind = FrKind::Face;
+            }
+            if (icon.sym == Symbol::None)
+            {
+                s_frIcons.erase(phys);
+                return;
+            }
+            icon.w = w;
+            icon.h = h;
+            icon.original = lin;
+            icon.written = hash;
+            icon.art = int(Art::Xbox);
+            it = s_frIcons.insert_or_assign(phys, std::move(icon)).first;
+        }
+        FrIcon& icon = it->second;
+        std::vector<uint8_t> out = icon.original;
+        Art want = Art(art);
+        bool redrawn = false;
+        if (want != Art::Xbox)
+        {
+            std::vector<Rgba> px(w * h);
+            DecodeDxt5(icon.original.data(), int(w), int(h), px.data());
+            Label label;
+            bool haveKey = want == Art::Keyboard && KeyboardLabel(icon.sym, label);
+            if (icon.kind == FrKind::Face)
+                redrawn = want == Art::PlayStation ? RedrawOrb(px.data(), int(w), int(h), icon.sym)
+                                                   : haveKey && RedrawOrb(px.data(), int(w), int(h), icon.sym, &label);
+            else if (want == Art::PlayStation)
+            {
+                if (const char* name = PlayStationName(icon.sym))
+                {
+                    label.kind = Label::Kind::Text;
+                    label.text = name;
+                    redrawn = fr::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                }
+            }
+            else if (haveKey)
+                redrawn = fr::prompt_art::Relabel(px.data(), int(w), int(h), label);
+            if (redrawn)
+                EncodeDxt5(px.data(), int(w), int(h), out.data());
+        }
+        uint64_t outHash = Fnv(out.data(), out.size());
+        if (outHash != hash)
+            FrStore(phys, data, pitch, bw, bh, out);
+        icon.written = outHash;
+        icon.art = art;
+        static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
+        fr::Log("Prompts: %ux%u button icon at %08X (%d) %s", w, h, phys, int(icon.sym),
+                redrawn ? (std::string("redrawn with ") + kArt[art] + " art").c_str()
+                        : want == Art::Xbox ? "Xbox art" : "left as it is (nothing to draw for it)");
+    }
+
+    // Each frame (VdSwap): the device the icons should match, twice a second.
+    void OnFrame()
+    {
+        static int frames = 0;
+        if (++frames % 30)
+            return;
+        int art = int(WantedArt());
+        int was = s_frArt.exchange(art);
+        if (was != art && was != -1)
+        {
+            static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
+            fr::Log("Prompts: %s button art from now on", kArt[art]);
+            fr::renderer::RecheckTextures();
+        }
+    }
+}
+#endif
