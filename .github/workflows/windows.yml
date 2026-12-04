@@ -104,6 +104,30 @@ jobs:
           & build\thirdparty\XenonRecomp\XenonRecomp\XenonRecomp.exe
           if ($LASTEXITCODE -ne 0) { throw "XenonRecomp.exe failed to start" }
 
+      - name: Launcher and Setup snapshots
+        if: matrix.toolchain == 'llvm-mingw'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # A stand-in game folder so the launcher shows its normal state (Play enabled).
+          New-Item -ItemType Directory -Force build\game\extracted | Out-Null
+          Set-Content build\game\extracted\default.xex 'stand-in'
+          $p = Start-Process build\runtime\FractureLauncher.exe -ArgumentList '--snapshot',"$PWD\launcher.png" -Wait -PassThru
+          Write-Output "launcher snapshot: exit $($p.ExitCode)"
+          $p = Start-Process build\runtime\FractureSetup.exe -ArgumentList '--snapshot',"$PWD\setup.png" -Wait -PassThru
+          Write-Output "setup snapshot: exit $($p.ExitCode)"
+          Remove-Item -Recurse -Force build\game
+
+      - name: Upload snapshots
+        if: matrix.toolchain == 'llvm-mingw'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-snapshots
+          path: |
+            launcher.png
+            setup.png
+
       - name: Upload FractureSetup.exe
         if: matrix.toolchain == 'llvm-mingw'
         uses: actions/upload-artifact@v4

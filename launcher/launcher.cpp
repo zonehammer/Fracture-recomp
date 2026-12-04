@@ -9,6 +9,7 @@
 #include "keybinds.h"
 #include "gpu_info.h"
 #include "maintenance.h"
+#include "theme.h"
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -148,6 +149,7 @@ namespace
         HWND h_ = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), s_parent,
                                   reinterpret_cast<HMENU>(intptr_t(id)), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(h_, WM_SETFONT, WPARAM(s_font), TRUE);
+        fr::theme::Style(h_);
         return h_;
     }
 
@@ -250,8 +252,21 @@ namespace
             }
             break;
         case WM_CTLCOLORSTATIC:
-            SetBkMode(HDC(wp), TRANSPARENT);
-            return LRESULT(GetSysColorBrush(COLOR_WINDOW));
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+        case WM_CTLCOLOREDIT:
+        {
+            LRESULT r = 0;
+            fr::theme::CtlColor(msg, wp, lp, r);
+            return r;
+        }
+        case WM_NOTIFY:
+        {
+            LRESULT r = 0;
+            if (fr::theme::Notify(lp, r))
+                return r;
+            break;
+        }
         case WM_CLOSE:
             CloseKeys();
             return 0;
@@ -274,6 +289,7 @@ namespace
         s_keysWindow = CreateWindowExW(WS_EX_DLGMODALFRAME, L"FractureLauncherKeys", L"Keyboard and mouse bindings", style,
                                        (owner.left + owner.right - w) / 2, (owner.top + owner.bottom - h) / 2, w, h,
                                        s_window, nullptr, GetModuleHandleW(nullptr), nullptr);
+        fr::theme::DarkTitleBar(s_keysWindow);
         s_parent = s_keysWindow;
         for (int i = 0; i < fr::keybinds::kActionCount; i++)
         {
@@ -337,7 +353,12 @@ namespace
         UpdateValueLabel(id, labelId, suffix);
     }
 
-    void Group(const wchar_t* title, int x, int y, int w, int h) { Make(L"BUTTON", title, BS_GROUPBOX, x, y, w, h, 0); }
+    // A section: a stone panel with an orange heading (painted by the window).
+    void Group(const wchar_t* title, int x, int y, int w, int h)
+    {
+        int top = s_parent == s_window ? s_bannerHeight : 0;
+        fr::theme::AddSection(s_parent, RECT{ S(x), S(y + top), S(x + w), S(y + h + top) }, title);
+    }
 
     // game/extracted above the launcher's folder (as FractureRecomp.exe looks for it).
     fs::path FindGame()
@@ -466,6 +487,14 @@ namespace
                     break;
         if (!s_banner)
             s_banner = DecodeBanner(DashboardBackground(), true, S(kBannerWidth), S(kBannerHeight));
+        if (!s_banner)
+        {
+            // Fracture's disc has no dashboard art: the launcher's own, drawn here.
+            HICON icon = HICON(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, S(256), S(256), 0));
+            s_banner = fr::theme::MakeBanner(S(kBannerWidth), S(kBannerHeight), icon, L"RECOMPILED");
+            if (icon)
+                DestroyIcon(icon);
+        }
         s_bannerHeight = s_banner ? kBannerHeight : 0;
     }
 
@@ -481,6 +510,7 @@ namespace
             SelectObject(mem, old);
             DeleteDC(mem);
         }
+        fr::theme::PaintSections(hwnd, dc, s_font, s_scale);
         EndPaint(hwnd, &ps);
     }
 
@@ -558,24 +588,20 @@ namespace
     }
 
     // ---- Saves: back up and import ----
-    // The saves are game\hdd\content\4C4107D4\00000001 (one folder per save,
-    // save1 ..., holding header.hdr and the game's .nsg files, plus save1.name),
-    // the achievements game\hdd\achievements.ini.
+    // The saves are game\hdd\content\4C4107D4\00000001 (Fracture's save
+    // packages, e.g. PROFILE.PRF, each a folder plus a .name file), the
+    // achievements game\hdd\achievements.ini. Xenia keeps the same
+    // 4C4107D4\00000001 folder under content\<profile id>.
     fs::path SaveFolder() { return s_hddDir / L"content" / L"4C4107D4" / L"00000001"; }
 
-    // A save folder: holds the game's .nsg files.
+    bool SameName(const fs::path& p, const wchar_t* name) { return _wcsicmp(p.filename().c_str(), name) == 0; }
+
+    // Fracture's save folder: 4C4107D4\00000001 with something in it.
     bool IsSaveDir(const fs::path& dir)
     {
         std::error_code ec;
-        for (fs::directory_iterator it(dir, ec), end; it != end; it.increment(ec))
-        {
-            std::wstring ext = it->path().extension().wstring();
-            for (auto& c : ext)
-                c = wchar_t(towlower(c));
-            if (ext == L".nsg")
-                return true;
-        }
-        return false;
+        return SameName(dir, L"00000001") && SameName(dir.parent_path(), L"4C4107D4") && fs::is_directory(dir, ec) &&
+               !fs::is_empty(dir, ec);
     }
 
     // PowerShell's Compress-Archive / Expand-Archive, hidden; true when it worked.
@@ -670,7 +696,7 @@ namespace
     {
         std::error_code ec;
         if (IsSaveDir(dir))
-            return dir.parent_path();
+            return dir;
         for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
              it != end; it.increment(ec))
         {
@@ -680,7 +706,7 @@ namespace
                 continue;
             }
             if (it->is_directory(ec) && IsSaveDir(it->path()))
-                return it->path().parent_path();
+                return it->path();
         }
         return {};
     }
@@ -748,7 +774,7 @@ namespace
         {
             fs::remove_all(temp, ec);
             MessageBoxW(s_window,
-                        L"No Fracture saves found there (a save folder with .nsg files).",
+                        L"No Fracture saves found there (a 4C4107D4\\00000001 folder).",
                         L"Fracture Launcher", MB_ICONWARNING);
             return;
         }
@@ -983,7 +1009,8 @@ namespace
             size_t q1 = at == std::string::npos ? at : json.find('"', json.find(':', at) + 1);
             size_t q2 = q1 == std::string::npos ? q1 : json.find('"', q1 + 1);
             if (q2 == std::string::npos)
-                *text = L"Couldn't reach GitHub (offline?).";
+                *text = json.find("\"Not Found\"") != std::string::npos ? L"No release published yet."
+                                                                          : L"Couldn't reach GitHub (offline?).";
             else
             {
                 std::string tag = json.substr(q1 + 1, q2 - q1 - 1);
@@ -1132,6 +1159,7 @@ namespace
         s_toolWindow = CreateWindowExW(0, cls, title, style, (owner.left + owner.right - ww) / 2,
                                        (owner.top + owner.bottom - hh) / 2, ww, hh, s_window, nullptr,
                                        GetModuleHandleW(nullptr), nullptr);
+        fr::theme::DarkTitleBar(s_toolWindow);
         return s_toolWindow;
     }
 
@@ -1201,10 +1229,11 @@ namespace
         wchar_t title[128];
         std::swprintf(title, 128, L"Achievements: %d of %d, %d of %d G", got, total, pts, totalPts);
         HWND w = OpenTool(L"FractureLauncherTool", title, 640, 420);
-        HWND list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_NOSORTHEADER,
+        HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_NOSORTHEADER,
                                     S(8), S(8), S(624), S(404), w, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(list, WM_SETFONT, WPARAM(s_font), TRUE);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT);
+        fr::theme::Style(list);
         const struct { const wchar_t* name; int width; } cols[] = {
             { L"Achievement", 170 }, { L"Description", 300 }, { L"G", 40 }, { L"Unlocked", 90 },
         };
@@ -1317,8 +1346,21 @@ namespace
             }
             return 0;
         case WM_CTLCOLORSTATIC:
-            SetBkMode(HDC(wp), TRANSPARENT);
-            return LRESULT(GetSysColorBrush(COLOR_WINDOW));
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+        case WM_CTLCOLOREDIT:
+        {
+            LRESULT r = 0;
+            fr::theme::CtlColor(msg, wp, lp, r);
+            return r;
+        }
+        case WM_NOTIFY:
+        {
+            LRESULT r = 0;
+            if (fr::theme::Notify(lp, r))
+                return r;
+            break;
+        }
         case WM_DESTROY:
             KillTimer(hwnd, kPadTimer);
             if (hwnd == s_toolWindow) s_toolWindow = nullptr;
@@ -1437,10 +1479,10 @@ namespace
         Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 424, 150, 26, kReportBug);
         Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 424, 150, 26, kPadTest);
         Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 424, 150, 26, kAchievements);
-        Make(L"STATIC", L"", SS_LEFT, 22, 456, 640, 18, kUpdateText);
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 456, 640, 18, kUpdateText));
 
-        Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 494, 540, 18, kStatus);
-        Make(L"BUTTON", L"Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 488, 110, 32, kPlay);
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 494, 540, 18, kStatus));
+        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 486, 110, 36, kPlay));
         UpdateStatus();
     }
 
@@ -1490,8 +1532,21 @@ namespace
             }
             break;
         case WM_CTLCOLORSTATIC:
-            SetBkMode(HDC(wp), TRANSPARENT);
-            return LRESULT(GetSysColorBrush(COLOR_WINDOW));
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLORLISTBOX:
+        case WM_CTLCOLOREDIT:
+        {
+            LRESULT r = 0;
+            fr::theme::CtlColor(msg, wp, lp, r);
+            return r;
+        }
+        case WM_NOTIFY:
+        {
+            LRESULT r = 0;
+            if (fr::theme::Notify(lp, r))
+                return r;
+            break;
+        }
         case WM_PAINT:
             PaintBanner(hwnd);
             return 0;
@@ -1555,7 +1610,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    wc.hbrBackground = fr::theme::BgBrush();
     wc.lpszClassName = L"FractureLauncher";
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
@@ -1583,19 +1638,41 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         }
     }
     RECT rc{ 0, 0, S(690), S(kWindowHeight + s_bannerHeight) };
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     AdjustWindowRect(&rc, style, FALSE);
     int w = rc.right - rc.left, h = rc.bottom - rc.top;
     std::wstring title = L"Fracture Recompiled " + std::wstring(FR_VERSION, FR_VERSION + std::strlen(FR_VERSION));
     s_window = CreateWindowExW(0, wc.lpszClassName, title.c_str(), style,
                                (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h,
                                nullptr, nullptr, instance, nullptr);
+    fr::theme::DarkTitleBar(s_window);
     s_parent = s_window;
     BuildControls();
     if (!firstStartNote.empty())
         SetWindowTextW(Item(kUpdateText), firstStartNote.c_str());
     ShowWindow(s_window, show);
     SetFocus(Item(kPlay));
+
+    // --snapshot <file.png>: save a picture of the window and exit (CI checks the look).
+    {
+        int argc = 0;
+        wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        for (int i = 1; argv && i + 1 < argc; i++)
+            if (!wcscmp(argv[i], L"--snapshot"))
+            {
+                UpdateWindow(s_window);
+                MSG pending;
+                for (int n = 0; n < 50 && PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE); n++)
+                {
+                    TranslateMessage(&pending);
+                    DispatchMessageW(&pending);
+                }
+                int code = fr::theme::SaveSnapshot(s_window, argv[i + 1]) ? 0 : 1;
+                LocalFree(argv);
+                return code;
+            }
+        LocalFree(argv);
+    }
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))

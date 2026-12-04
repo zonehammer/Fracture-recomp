@@ -50,6 +50,7 @@
 #include <vector>
 
 #include "maintenance.h"
+#include "theme.h"
 
 namespace fs = std::filesystem;
 
@@ -515,7 +516,7 @@ namespace
                 Fail(L"Choose your Fracture disc image (.iso) or extracted disc folder first.");
             ULARGE_INTEGER freeBytes{};
             GetDiskFreeSpaceExW(root.c_str(), &freeBytes, nullptr, nullptr);
-            uint64_t need = (haveGame ? 6ull : 12ull) << 30;
+            uint64_t need = (haveGame ? 4ull : 8ull) << 30;
             if (s_headless && freeBytes.QuadPart && freeBytes.QuadPart < need)
                 Log(L"Only " + std::to_wstring(freeBytes.QuadPart >> 30) + L" GB free on this drive; about " +
                     std::to_wstring(need >> 30) + L" GB is needed. Trying anyway.");
@@ -666,9 +667,16 @@ namespace
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id, DWORD ex = 0)
     {
+        if (!_wcsicmp(cls, L"BUTTON") && (style & BS_TYPEMASK) == BS_GROUPBOX)
+        {
+            // A section: a stone panel with an orange heading, painted by the window.
+            fr::theme::AddSection(s_window, RECT{ x, y, x + w, y + h }, text);
+            return nullptr;
+        }
         HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, s_window,
                                  reinterpret_cast<HMENU>(INT_PTR(id)), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(c, WM_SETFONT, WPARAM(s_font), TRUE);
+        fr::theme::Style(c);
         return c;
     }
 
@@ -740,7 +748,7 @@ namespace
     {
         bool folder = FromFolder();
         SetWindowTextW(Item(kSourceNote), folder
-                           ? L"The folder with default.xex and Cache.Xbox360 (from extract-xiso, Xenia, etc.). It's copied."
+                           ? L"The folder with default.xex and the resources folder (from extract-xiso, Xenia, etc.). It's copied."
                            : L"A dump of your own Xbox 360 disc of Fracture (2008).");
         EnableWindow(Item(kDeleteIso), !folder && !s_busy);
         if (folder)
@@ -757,7 +765,7 @@ namespace
         ULARGE_INTEGER freeBytes{};
         std::wstring text;
         if (!dir.empty() && GetDiskFreeSpaceExW(dir.c_str(), &freeBytes, nullptr, nullptr))
-            text = fr::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 12 GB is needed (6 GB once "
+            text = fr::maintenance::Size(freeBytes.QuadPart) + L" free on that drive; about 8 GB is needed (4 GB once "
                                                                  L"the disc is extracted).";
         SetWindowTextW(Item(kFree), text.c_str());
     }
@@ -938,13 +946,29 @@ namespace
             SetProgress(int(wp));
             return 0;
         case WM_CTLCOLORSTATIC:
-            if (HWND(lp) == Item(kSourceNote) || HWND(lp) == Item(kFree))
-            {
-                SetTextColor(HDC(wp), GetSysColor(COLOR_GRAYTEXT));
-                SetBkMode(HDC(wp), TRANSPARENT);
-                return LRESULT(GetSysColorBrush(COLOR_BTNFACE));
-            }
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX:
+        {
+            LRESULT r = 0;
+            fr::theme::CtlColor(msg, wp, lp, r);
+            return r;
+        }
+        case WM_NOTIFY:
+        {
+            LRESULT r = 0;
+            if (fr::theme::Notify(lp, r))
+                return r;
             break;
+        }
+        case WM_PAINT:
+        {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            fr::theme::PaintSections(hwnd, dc, s_font, 1.0);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
         case WM_CLOSE:
             if (s_busy && MessageBoxW(hwnd, L"Setup is still running. Stop it?", kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
@@ -1103,7 +1127,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = fr::theme::BgBrush();
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     wc.lpszClassName = L"FractureSetup";
     RegisterClassW(&wc);
@@ -1118,8 +1142,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     LocalFree(argv);
     s_updateMode = !updateRoot.empty();
 
-    s_window = CreateWindowW(L"FractureSetup", kTitle, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                             CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, nullptr, nullptr, instance, nullptr);
+    s_window = CreateWindowW(L"FractureSetup", kTitle,
+                             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, CW_USEDEFAULT,
+                             CW_USEDEFAULT, 100, 100, nullptr, nullptr, instance, nullptr);
+    fr::theme::DarkTitleBar(s_window);
     LOGFONTW title = ncm.lfMessageFont;
     title.lfHeight = title.lfHeight * 3 / 2;
     title.lfWeight = FW_BOLD;
@@ -1131,6 +1157,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                  WPARAM(LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, 48, 48, LR_DEFAULTCOLOR)), 0);
     HWND name = Make(L"STATIC", L"Fracture Recompiled Setup", 0, 76, 14, 540, 26, 0);
     SendMessageW(name, WM_SETFONT, WPARAM(s_titleFont), TRUE);
+    fr::theme::SetAccent(name);
     Make(L"STATIC",
          L"Builds the game from your own copy of Fracture. The build tools are downloaded if they aren't installed; "
          L"nothing from the game is downloaded.",
@@ -1143,14 +1170,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     SendMessageW(fromIso, BM_SETCHECK, BST_CHECKED, 0);
     Make(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP, 28, 122, 488, 23, kIso);
     Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 121, 88, 25, kIsoBrowse);
-    Make(L"STATIC", L"", 0, 28, 150, 588, 18, kSourceNote);
+    fr::theme::SetDim(Make(L"STATIC", L"", 0, 28, 150, 588, 18, kSourceNote));
 
     // 2. Where
     Make(L"BUTTON", L"Install folder", BS_GROUPBOX, 12, 182, 616, 74, 0);
     Make(L"EDIT", (s_updateMode ? updateRoot : DefaultFolder()).c_str(), WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 28,
          204, 488, 23, kDir);
     Make(L"BUTTON", L"Browse...", WS_TABSTOP, 524, 203, 88, 25, kDirBrowse);
-    Make(L"STATIC", L"", 0, 28, 232, 588, 18, kFree);
+    fr::theme::SetDim(Make(L"STATIC", L"", 0, 28, 232, 588, 18, kFree));
 
     // 3. Options
     Make(L"BUTTON", L"When it's done", BS_GROUPBOX, 12, 264, 616, 86, 0);
@@ -1166,7 +1193,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     Make(L"STATIC", L"Ready.", SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, 12, 364, 410, 20, kStatus);
     Make(L"BUTTON", L"Play", WS_TABSTOP, 434, 359, 90, 28, kPlay);
     ShowWindow(Item(kPlay), SW_HIDE);
-    Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 359, 98, 28, kInstall);
+    fr::theme::SetPrimary(Make(L"BUTTON", L"Install", BS_DEFPUSHBUTTON | WS_TABSTOP, 530, 359, 98, 28, kInstall));
     Make(PROGRESS_CLASSW, L"", 0, 12, 394, 504, 16, kProgress);
     Make(L"BUTTON", L"Show details", WS_TABSTOP, 524, 390, 104, 24, kDetails);
     Make(L"EDIT", L"", WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 422, 616, 228, kLog);
@@ -1192,6 +1219,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     }
 
     ShowWindow(s_window, show);
+    // --snapshot <file.png>: save a picture of the window and exit (CI checks the look).
+    {
+        int n = 0;
+        LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &n);
+        for (int i = 1; args && i + 1 < n; i++)
+            if (std::wstring(args[i]) == L"--snapshot")
+            {
+                UpdateWindow(s_window);
+                MSG pending;
+                for (int k = 0; k < 50 && PeekMessageW(&pending, nullptr, 0, 0, PM_REMOVE); k++)
+                {
+                    TranslateMessage(&pending);
+                    DispatchMessageW(&pending);
+                }
+                CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+                int code = fr::theme::SaveSnapshot(s_window, args[i + 1]) ? 0 : 1;
+                LocalFree(args);
+                return code;
+            }
+        LocalFree(args);
+    }
     if (s_updateMode)
         PostMessageW(s_window, WM_COMMAND, kInstall, 0);
     MSG msg;
