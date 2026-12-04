@@ -42,6 +42,9 @@ namespace fr
         bool Query(uint32_t addr, uint32_t* allocBase, uint32_t* allocSize);
         bool Contains(uint32_t addr) const { return addr >= m_start && addr < m_end; }
         uint64_t FreeBytes();
+        // Crash reports: what this heap knows about an address (allocated block,
+        // freed block, or never handed out). False if it isn't in this heap.
+        bool Describe(uint32_t addr, char* out, size_t outSize);
         uint32_t Granularity() const { return m_granularity; }
         const char* Name() const { return m_name; }
 
@@ -54,6 +57,8 @@ namespace fr
         std::mutex m_mutex;
         std::map<uint32_t, uint32_t> m_free; // addr -> size
         std::map<uint32_t, uint32_t> m_used; // addr -> size
+        std::map<uint32_t, uint32_t> m_freed; // recently freed blocks (crash reports)
+        uint32_t m_high = 0;                  // end of the highest block ever handed out
     };
 
     struct Memory
@@ -80,6 +85,8 @@ namespace fr
 
     // Zeroed allocation from the system heap. Aborts on exhaustion.
     uint32_t SystemAlloc(uint32_t size, uint32_t align = 16);
+    // Logs what the heaps know about a guest address (crash reports).
+    void DescribeGuestAddress(uint32_t guest);
     void SystemFree(uint32_t addr);
 
     // Physical views

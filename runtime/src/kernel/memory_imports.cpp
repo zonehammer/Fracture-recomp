@@ -280,6 +280,8 @@ GUEST_IMPORT(ExAllocatePoolTypeWithTag)
     uint32_t a = g_mem.system.Alloc(size ? size : 1, size >= 0x1000 ? 0x1000 : 0x10);
     if (!a)
         Log("ExAllocatePoolTypeWithTag: out of memory (0x%X)", size);
+    else if (size >= 0x100000)
+        Log("ExAllocatePoolTypeWithTag: 0x%X bytes at 0x%08X (from lr 0x%08X)", size, a, uint32_t(ctx.lr));
     Ret(ctx, a);
 }
 
@@ -293,6 +295,8 @@ GUEST_IMPORT(XamAlloc)
 {
     uint32_t size = Arg(ctx, 1);
     uint32_t a = g_mem.system.Alloc(size ? size : 1, 0x10);
+    if (size >= 0x100000)
+        Log("XamAlloc: 0x%X bytes at 0x%08X (flags 0x%08X, from lr 0x%08X)", size, a, Arg(ctx, 0), uint32_t(ctx.lr));
     St32(Arg(ctx, 2), a);
     Ret(ctx, a ? ERROR_SUCCESS : 0x8007000E /* E_OUTOFMEMORY */);
 }

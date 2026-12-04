@@ -1,6 +1,7 @@
 #include "os.h"
 #include "options.h"
 #include "log.h"
+#include "memory.h"
 
 #include <chrono>
 #include <cstdio>
@@ -29,7 +30,10 @@ namespace fr::os
     static void ReportFault(const char* what, uintptr_t addr)
     {
         if (s_guestBase && addr >= uintptr_t(s_guestBase) && addr < uintptr_t(s_guestBase) + s_guestSize)
+        {
             LogFatal("%s at guest address 0x%08X (host %p)", what, uint32_t(addr - uintptr_t(s_guestBase)), (void*)addr);
+            fr::DescribeGuestAddress(uint32_t(addr - uintptr_t(s_guestBase)));
+        }
         else
             LogFatal("%s at host address %p", what, (void*)addr);
         LogCrashContext();

@@ -9,6 +9,7 @@
 #include <mutex>
 #include <vector>
 #include <cstring>
+#include <cstdio>
 
 namespace fr
 {
@@ -56,6 +57,7 @@ namespace fr
             if (s + sz < blockEnd)
                 m_free[uint32_t(s + sz)] = uint32_t(blockEnd - (s + sz));
             m_used[uint32_t(s)] = uint32_t(sz);
+            m_high = std::max<uint32_t>(m_high, uint32_t(s + sz));
             CommitBlock(uint32_t(s), uint32_t(sz));
             return uint32_t(s);
         }
@@ -79,6 +81,7 @@ namespace fr
         if (addr + sz < blockEnd)
             m_free[uint32_t(addr + sz)] = uint32_t(blockEnd - (addr + sz));
         m_used[addr] = uint32_t(sz);
+        m_high = std::max<uint32_t>(m_high, uint32_t(addr + sz));
         CommitBlock(addr, uint32_t(sz));
         return true;
     }
@@ -93,6 +96,9 @@ namespace fr
         m_used.erase(it);
         if (freedSize)
             *freedSize = size;
+        m_freed[addr] = size;
+        if (m_freed.size() > 65536)
+            m_freed.erase(m_freed.begin());
         if (m_mode == CommitMode::DecommitOnFree)
             g_mem.Decommit(addr, size);
 
@@ -137,6 +143,40 @@ namespace fr
         for (auto& [a, s] : m_free)
             total += s;
         return total;
+    }
+
+    bool RangeAllocator::Describe(uint32_t addr, char* out, size_t outSize)
+    {
+        if (!Contains(addr))
+            return false;
+        std::lock_guard lock(m_mutex);
+        auto used = m_used.upper_bound(addr);
+        if (used != m_used.begin() && addr < uint64_t(std::prev(used)->first) + std::prev(used)->second)
+        {
+            --used;
+            std::snprintf(out, outSize, "%s heap: inside an allocated block 0x%08X + 0x%X", m_name, used->first,
+                          used->second);
+            return true;
+        }
+        auto freed = m_freed.upper_bound(addr);
+        if (freed != m_freed.begin() && addr < uint64_t(std::prev(freed)->first) + std::prev(freed)->second)
+        {
+            --freed;
+            std::snprintf(out, outSize, "%s heap: inside a FREED block 0x%08X + 0x%X (use after free)", m_name,
+                          freed->first, freed->second);
+            return true;
+        }
+        std::snprintf(out, outSize, "%s heap: never handed out%s (heap used up to 0x%08X)", m_name,
+                      addr >= m_high ? ", above anything allocated so far" : "", m_high);
+        return true;
+    }
+
+    void DescribeGuestAddress(uint32_t guest)
+    {
+        char text[256];
+        for (RangeAllocator* a : { &g_mem.virt4k, &g_mem.virt64k, &g_mem.system, &g_mem.physical })
+            if (a->Describe(guest, text, sizeof(text)))
+                LogFatal("  address 0x%08X: %s", guest, text);
     }
 
     bool Memory::Init()
