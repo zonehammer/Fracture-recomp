@@ -81,26 +81,34 @@ PPC_FUNC(sub_82C7E590)
 #endif
 
 #if GAME_FR
-// Fracture: sub_82ADD6A0 builds the game camera's projection (r3 the camera:
-// near plane +120, FOV +128 through tan(), aspect +132; r4 the matrix), found
-// with Ctrl+F7 (projscan.txt: the 52.5-degree camera's matrices come from it).
-// The x and y scales it writes are multiplied by tan(52.5 / 2) / tan(fov / 2),
-// so the game's own zoom (aiming) stays relative to the chosen FOV. Only the
-// 16:9 game camera is touched, not square shadow / cube-map cameras.
-extern "C" void __imp__sub_82ADD6A0(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_82ADD6A0)
+// Fracture: the camera builders (sub_82ADD6A0, sub_82ADABD0 and others) all
+// finish with sub_82C52DF0, "set a matrix from 16 floats" (f1-f13, then three
+// from the caller's stack; r3 the matrix). Ctrl+F7 (projscan.txt) showed the
+// game camera's 52.5-degree matrices written there. A perspective projection
+// passed through it - x and y scale only on the diagonal, 1 or -1 in the w
+// column, aspect between 1.2 and 2.6 (the 16:9 game camera, not square shadow /
+// cube-map cameras) - gets its x and y scale multiplied by
+// tan(52.5 / 2) / tan(fov / 2), so the game's own zoom (aiming) stays relative.
+#include "log.h"
+#include <atomic>
+extern "C" void __imp__sub_82C52DF0(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82C52DF0)
 {
-    uint32_t out = ctx.r4.u32;
-    __imp__sub_82ADD6A0(ctx, base);
     int fov = fr::options::CameraFov();
-    if (fov == 52 || !out)
-        return;
-    float x = LoadF(base, out), y = LoadF(base, out + 20);
-    if (!(x > 0.0f && y > 0.0f) || y / x < 1.2f || y / x > 2.6f)
-        return;
-    constexpr double kDegToHalfRad = 3.14159265358979 / 360.0;
-    float scale = float(std::tan(52.5 * kDegToHalfRad) / std::tan(fov * kDegToHalfRad));
-    StoreF(base, out, x * scale);
-    StoreF(base, out + 20, y * scale);
+    double x = ctx.f1.f64, y = ctx.f6.f64;
+    if (fov != 52 && x > 0 && y > 0 && y / x > 1.2 && y / x < 2.6 && ctx.f2.f64 == 0 && ctx.f3.f64 == 0 &&
+        ctx.f4.f64 == 0 && ctx.f5.f64 == 0 && ctx.f7.f64 == 0 && ctx.f8.f64 == 0 && std::fabs(ctx.f12.f64) == 1.0 &&
+        ctx.f13.f64 == 0)
+    {
+        constexpr double kDegToHalfRad = 3.14159265358979 / 360.0;
+        double scale = std::tan(52.5 * kDegToHalfRad) / std::tan(fov * kDegToHalfRad);
+        static std::atomic<int> s_logged{ 0 };
+        if (s_logged.fetch_add(1) == 0)
+            fr::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees", x, y,
+                    2 * std::atan(1 / x) * 180 / 3.14159265358979, fov);
+        ctx.f1.f64 = x * scale;
+        ctx.f6.f64 = y * scale;
+    }
+    __imp__sub_82C52DF0(ctx, base);
 }
 #endif
