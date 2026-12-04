@@ -152,7 +152,7 @@ namespace fr::options
             std::fprintf(f, "# cutscene_30fps: 1 = in-game cutscenes run at 30 FPS, as on the console (keeps speech in sync)\n");
             std::fprintf(f, "cutscene_30fps = %d\n", s_cutsceneFps.load());
 #endif
-            std::fprintf(f, "# brightness: -50 to 50 (0 = as the game has it); contrast, gamma and saturation (colour): percent, 100 = as the game has it\n");
+            std::fprintf(f, "# brightness: -50 to 50 (0 = as the game has it); contrast and gamma 50-150, saturation (colour) 0-200: percent, 100 = as the game has it (the middle of each slider)\n");
             std::fprintf(f, "brightness = %d\n", s_brightness.load());
             std::fprintf(f, "contrast = %d\n", s_contrast.load());
             std::fprintf(f, "gamma = %d\n", s_gamma.load());
@@ -349,7 +349,7 @@ namespace fr::options
                 else if (!std::strcmp(key, "film_grain")) s_filmGrain = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "brightness")) s_brightness = Clamp(value, -50, 50);
                 else if (!std::strcmp(key, "contrast")) s_contrast = Clamp(value, 50, 150);
-                else if (!std::strcmp(key, "gamma")) s_gamma = Clamp(value, 50, 200);
+                else if (!std::strcmp(key, "gamma")) s_gamma = Clamp(value, 50, 150);
                 else if (!std::strcmp(key, "saturation")) s_saturation = Clamp(value, 0, 200);
                 else if (!std::strcmp(key, "fov")) s_fov = Clamp(value, 60, 130);
                 else if (!std::strcmp(key, "widescreen")) s_widescreen = value != 0;
@@ -570,7 +570,7 @@ namespace fr::options
     {
         s_brightness = Clamp(brightness, -50, 50);
         s_contrast = Clamp(contrast, 50, 150);
-        s_gamma = Clamp(gamma, 50, 200);
+        s_gamma = Clamp(gamma, 50, 150);
         s_saturation = Clamp(saturation, 0, 200);
         Save();
     }

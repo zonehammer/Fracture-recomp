@@ -938,8 +938,13 @@ namespace
                 static const char* kNames[] = { "Automatic", "Xbox", "PlayStation", "Keyboard / mouse" };
                 int pick = fr::options::ButtonPrompts();
                 if (RowCombo("Button prompts", &pick, kNames, 4,
+#if GAME_FR
+                             "Automatic: keyboard and mouse keys with no controller connected, PlayStation symbols "
+                             "with a PlayStation controller, Xbox otherwise. Changes straight away."))
+#else
                              "Automatic: keyboard and mouse with no controller connected at startup, PlayStation "
                              "symbols with a PlayStation controller, Xbox otherwise. Takes effect at the next start."))
+#endif
                     fr::options::SetButtonPrompts(pick);
             }
 #endif
@@ -1159,7 +1164,7 @@ namespace
                 Row("Contrast");
                 ImGui::SliderInt("##contrast", &nc, 50, 150, "%d%%");
                 Row("Gamma");
-                ImGui::SliderInt("##gamma", &ng, 50, 200, "%d%%");
+                ImGui::SliderInt("##gamma", &ng, 50, 150, "%d%%");
                 Row("Colour");
                 ImGui::SliderInt("##saturation", &ns, 0, 200, "%d%%");
                 if (nb != b || nc != c || ng != g || ns != sat)

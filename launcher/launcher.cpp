@@ -138,7 +138,7 @@ namespace
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
     int s_bannerHeight = 0;
-    constexpr int kWindowHeight = 530;   // logical pixels of controls below the banner
+    constexpr int kWindowHeight = 560;   // logical pixels of controls below the banner
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id)
     {
@@ -551,6 +551,7 @@ namespace
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
         s_ini.Set("field_of_view", Pos(kFov));
+        s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
         s_ini.Set("shader_cache", Checked(kShaderCache));
@@ -1445,7 +1446,7 @@ namespace
                      ini.GetString("monitor", ""));
 
         // Controls
-        Group(L"Controls", 10, 186, 330, 138);
+        Group(L"Controls", 10, 186, 330, 168);
         Check(kMouseAim, L"Mouse aim (WASD + mouse)", 22, 204, ini.Get("mouse_aim", 1) != 0, 200);
         Check(kInvertY, L"Invert Y", 230, 204, ini.Get("mouse_invert_y", 0) != 0, 100);
         Label(L"Mouse sensitivity", 22, 234);
@@ -1454,9 +1455,12 @@ namespace
         Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 260, 110, 26, kKeyboard);
         Label(L"Field of view", 22, 294);
         Slider(kFov, kFovValue, 136, 292, 150, 50, 110, clampIni("field_of_view", 52, 50, 110), L"\u00B0");
+        Label(L"Button prompts", 22, 324);
+        Combo(kPrompts, 136, 322, 190, { L"Automatic (your device)", L"Xbox", L"PlayStation", L"Keyboard / mouse" },
+              clampIni("button_prompts", 0, 0, 3));
 
         // Other
-        Group(L"Other", 350, 186, 330, 138);
+        Group(L"Other", 350, 186, 330, 168);
         Check(kShaderCache, L"Shader cache (less stutter after the first time)", 362, 204, ini.Get("shader_cache", 1) != 0, 310);
         Check(kAsyncShaders, L"Don't wait for new shaders (objects may pop in)", 362, 224, ini.Get("async_shaders", 1) != 0, 310);
         Check(kShaderPreload, L"Build all cached shaders before starting (slower start)", 362, 244, ini.Get("shader_preload", 0) != 0, 310);
@@ -1466,26 +1470,26 @@ namespace
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
-        Group(L"Picture", 10, 332, 670, 64);
-        Label(L"Brightness", 22, 350, 72);
-        Slider(kBrightness, kBrightnessValue, 96, 348, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
-        Label(L"Contrast", 22, 374, 72);
-        Slider(kContrast, kContrastValue, 96, 372, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
-        Label(L"Gamma", 362, 350, 56);
-        Slider(kGamma, kGammaValue, 420, 348, 200, 50, 200, clampIni("gamma", 100, 50, 200), L"%");
-        Label(L"Colour", 362, 374, 56);
-        Slider(kSaturation, kSaturationValue, 420, 372, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
+        Group(L"Picture", 10, 362, 670, 64);
+        Label(L"Brightness", 22, 380, 72);
+        Slider(kBrightness, kBrightnessValue, 96, 378, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
+        Label(L"Contrast", 22, 404, 72);
+        Slider(kContrast, kContrastValue, 96, 402, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
+        Label(L"Gamma", 362, 380, 56);
+        Slider(kGamma, kGammaValue, 420, 378, 200, 50, 150, clampIni("gamma", 100, 50, 150), L"%");
+        Label(L"Colour", 362, 404, 56);
+        Slider(kSaturation, kSaturationValue, 420, 402, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
 
         // Help
-        Group(L"Help", 10, 404, 670, 76);
-        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 424, 150, 26, kCheckUpdates);
-        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 424, 150, 26, kReportBug);
-        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 424, 150, 26, kPadTest);
-        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 424, 150, 26, kAchievements);
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 456, 640, 18, kUpdateText));
+        Group(L"Help", 10, 434, 670, 76);
+        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 454, 150, 26, kCheckUpdates);
+        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 454, 150, 26, kReportBug);
+        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 454, 150, 26, kPadTest);
+        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 454, 150, 26, kAchievements);
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 486, 640, 18, kUpdateText));
 
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 494, 540, 18, kStatus));
-        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 486, 110, 36, kPlay));
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 524, 540, 18, kStatus));
+        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 516, 110, 36, kPlay));
         UpdateStatus();
     }
 
