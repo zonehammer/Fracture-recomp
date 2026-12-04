@@ -3,9 +3,14 @@
 # Only the joystick side is used: no audio or rendering (the video subsystem is
 # compiled, as SDL's Windows core needs it, but never started). Windows only; the
 # runtime falls back to XInput if SDL is missing or fails to start.
-set(FR_SDL_DIR ${FR_ROOT}/thirdparty/xenia/third_party/SDL2)
+# SDL 2.30 (tools/fetch_deps.py, for the DualSense Edge), else Xenia's 2.24.
+set(FR_SDL_DIR ${FR_ROOT}/thirdparty/SDL2)
+if(NOT EXISTS ${FR_SDL_DIR}/CMakeLists.txt)
+    set(FR_SDL_DIR ${FR_ROOT}/thirdparty/xenia/third_party/SDL2)
+endif()
 if(WIN32 AND EXISTS ${FR_SDL_DIR}/CMakeLists.txt)
     foreach(opt SDL_SHARED SDL_TEST SDL2_DISABLE_INSTALL SDL2_DISABLE_UNINSTALL SDL2_DISABLE_SDL2MAIN
+                SDL_TEST_LIBRARY SDL_TESTS SDL_INSTALL_TESTS
                 SDL_AUDIO SDL_RENDER SDL_POWER SDL_FILESYSTEM SDL_LOCALE SDL_MISC
                 SDL_OPENGL SDL_OPENGLES SDL_VULKAN SDL_DIRECTX SDL_WASAPI SDL_RENDER_D3D
                 SDL_DISKAUDIO SDL_DUMMYAUDIO SDL_OFFSCREEN)

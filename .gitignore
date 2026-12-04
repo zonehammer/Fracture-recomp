@@ -27,3 +27,6 @@ __pycache__/
 /launcher/launcher.ico
 /fr_image.bin
 /soak/
+
+# Fetched by tools/fetch_deps.py
+/thirdparty/SDL2/

@@ -328,3 +328,26 @@ PPC_FUNC(sub_82219C68)
     __imp__sub_82219C68(ctx, base);
 }
 #endif
+
+// The same turret's other fields are junk too (the next one read: 0x01000000,
+// fracture.log 23:28): the whole object is garbage by the time the AI code
+// deletes it (sub_8306A0CC -> deleting destructor sub_82B3DE10). Such an
+// object - its +212 buffer pointer in the system heap's range above anything
+// ever allocated - isn't destroyed or freed at all (it's left as it is).
+#if GAME_FR
+extern "C" void __imp__sub_82B3DE10(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82B3DE10)
+{
+    uint32_t obj = ctx.r3.u32;
+    uint32_t buffer = obj ? fr::Ld32(obj + 212) : 0;
+    if (buffer >= 0x70000000u && buffer < 0x7F000000u && buffer >= fr::g_mem.system.High())
+    {
+        static std::atomic<int> s_logged{ 0 };
+        if (s_logged.fetch_add(1) < 8)
+            fr::Log("Turret object at 0x%08X not destroyed: it's garbage (field +212 = 0x%08X, from lr 0x%08X)", obj,
+                    buffer, uint32_t(ctx.lr));
+        return;   // r3 (the object) unchanged, as the destructor returns it
+    }
+    __imp__sub_82B3DE10(ctx, base);
+}
+#endif
