@@ -1,6 +1,5 @@
 # Fracture Recompiled
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 A work-in-progress native Windows port of **Fracture** (Xbox 360, 2008, Day 1 Studios / LucasArts) made by **static
 recompilation**: the game's PowerPC code is translated to C++ and compiled for x64, then
@@ -37,14 +36,6 @@ You need your own Fracture disc image (tested with *Fracture (Europe)*), or the 
 
 The launcher's **Check for updates** / **Update now** gets and builds new releases; your
 saves and settings stay.
-
-### With RecompLauncher
-
-Each release has `FractureRecompiled-vX.Y.Z-Windows-x64.zip` with a
-`recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can set the game up:
-pick your disc image (or extracted folder), it's checked (title ID `4C4107D4`), the game is
-built from it in the game's folder (`FR\`), and Play starts it. The settings (resolution,
-frame rate, ultrawide, button prompts and more) are on the game's page.
 
 ## Building by hand
 

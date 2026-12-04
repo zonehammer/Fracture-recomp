@@ -45,6 +45,9 @@ PPC_FUNC_IMPL(__imp__sub_82510040) {
 }
 
 // Guest functions the runtime overrides (options.cpp) must exist.
+PPC_FUNC_IMPL(__imp__sub_827677C8) {
+	PPC_FUNC_PROLOGUE();
+}
 PPC_FUNC_IMPL(__imp__sub_82E33E78) {
 	PPC_FUNC_PROLOGUE();
 }

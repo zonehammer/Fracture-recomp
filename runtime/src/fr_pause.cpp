@@ -76,3 +76,80 @@ PPC_FUNC(sub_82E33E78)
 }
 #endif
 
+
+// Fracture's input action maps: the bindings' trigger flags
+// (m_isNewOnOnly +132, m_isNewOffOnly +133, m_isOnOnly +134, m_isOffOnly +135)
+// all load as false on our runtime, so every bound action goes to its handler
+// every frame: Start/Stop pairs (sprint, fire, aim/zoom...) both run each frame.
+// sub_827677C8 is the map's per-frame lookup (r3 = the map, bindings vector at
+// +32..+36, 168 bytes each, action name std::string at +36).
+#if GAME_FR
+#include <mutex>
+#include <set>
+#include <string>
+
+static std::string GuestString(uint32_t s)   // MSVC std::string: buffer/pointer +4, size +20, capacity +24
+{
+    uint32_t size = fr::Ld32(s + 20), cap = fr::Ld32(s + 24);
+    if (size > 256)
+        return {};
+    uint32_t p = cap >= 16 ? fr::Ld32(s + 4) : s + 4;
+    std::string out(size, '\0');
+    for (uint32_t i = 0; i < size; i++)
+        out[i] = char(fr::Ld8(p + i));
+    return out;
+}
+
+extern "C" void __imp__sub_827677C8(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_827677C8)
+{
+    static const bool logNames = std::getenv("FR_LOG_BINDINGS") != nullptr;
+    if (logNames)
+    {
+        static std::mutex lock;
+        static std::set<std::string> seen;
+        uint32_t map = ctx.r3.u32, b = fr::Ld32(map + 32), e = fr::Ld32(map + 36);
+        if (b && e > b && (e - b) % 168 == 0 && (e - b) / 168 < 512)
+            for (uint32_t x = b; x < e; x += 168)
+            {
+                std::string key = GuestString(x + 8) + " | " + GuestString(x + 36);
+                std::lock_guard l(lock);
+                if (seen.insert(key).second)
+                    fr::Log("Binding: %s | map %s | flags %02X%02X%02X%02X", key.c_str(), GuestString(map + 4).c_str(),
+                            fr::Ld8(x + 132), fr::Ld8(x + 133), fr::Ld8(x + 134), fr::Ld8(x + 135));
+            }
+    }
+    // Give bindings whose flags all loaded false the trigger their action names
+    // mean: Start.../one-shot actions on press, Stop... on release, the scoreboard
+    // while held; the movement and look axes stay unflagged (they read the value
+    // each frame). FR_KEEP_BINDING_FLAGS=1 leaves them as loaded.
+    static const bool keep = std::getenv("FR_KEEP_BINDING_FLAGS") != nullptr;
+    if (!keep)
+    {
+        uint32_t map = ctx.r3.u32, b = fr::Ld32(map + 32), e = fr::Ld32(map + 36);
+        if (b && e > b && (e - b) % 168 == 0 && (e - b) / 168 < 512)
+            for (uint32_t x = b; x < e; x += 168)
+            {
+                if (fr::Ld32(x + 132) != 0)
+                    continue;   // set already (by us, or by the data)
+                std::string a = GuestString(x + 36);
+                auto starts = [&](const char* p) { return a.rfind(p, 0) == 0; };
+                int flag = -1;
+                if (starts("Stop") || a == "InputStopUsing")
+                    flag = 133;   // m_isNewOffOnly: on release
+                else if (a == "ShowScoreboard")
+                    flag = 134;   // m_isOnOnly: while held
+                else if (starts("Start") || starts("Switch") || starts("Cycle") || starts("Show") || a == "Jump" ||
+                         a == "Melee" || a == "Stomp" || a == "Crouch" || a == "useButton")
+                    flag = 132;   // m_isNewOnOnly: on press
+                if (flag < 0)
+                    continue;
+                fr::St8(x + flag, 1);
+                static int logged = 0;
+                if (logged++ < 64)
+                    fr::Log("Binding %s: %s", a.c_str(), flag == 132 ? "on press" : flag == 133 ? "on release" : "while held");
+            }
+    }
+    __imp__sub_827677C8(ctx, base);
+}
+#endif

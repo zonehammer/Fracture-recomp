@@ -13,8 +13,7 @@
 // Running it again updates and rebuilds (the disc is only needed the first time).
 // The launcher's Update button runs it as: FractureSetup.exe --update <folder>.
 //
-// Without a window, for game launchers such as RecompLauncher (recomplauncher.json;
-// nothing changes when these aren't given):
+// Without a window, for scripted installs (nothing changes when these aren't given):
 //   --prepare --game=<ISO or extracted folder> --out <folder>
 //       the same install, no window and no questions: prints "progress 0.42 Text"
 //       lines, builds this Setup's own release (not the latest), and exits 0 when the
