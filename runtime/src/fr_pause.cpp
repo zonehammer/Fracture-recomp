@@ -212,7 +212,7 @@ namespace
     {
         static const bool on = [] {
             const char* v = std::getenv("FR_TRACE_FADE");
-            return !v || std::atoi(v) != 0;
+            return v && std::atoi(v) != 0;
         }();
         return on;
     }
@@ -264,6 +264,27 @@ extern "C" void __imp__sub_8235C0F0(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_8235C0F0)
 {
     uint32_t s = ctx.r3.u32;
+    // After death the game fades out (0.67 s), respawns the player, and never
+    // starts the fade-in, so the screen stays black over a running game (fade
+    // logs, 2026-12-04). A fade-out that has sat finished for this long is
+    // turned into a fade-in from the same colour. FR_FADE_LIFT_SECONDS
+    // (default 3; 0 = off).
+    static const float lift = [] {
+        const char* v = std::getenv("FR_FADE_LIFT_SECONDS");
+        return v ? float(std::atof(v)) : 3.0f;
+    }();
+    if (s && lift > 0 && fr::Ld8(s + 152))
+    {
+        float elapsed = LdF(s + 148), duration = LdF(s + 144);
+        if (elapsed > duration + lift)
+        {
+            fr::St8(s + 152, 0);   // fade in
+            uint32_t zero = 0;
+            std::memcpy(fr::HostPtr(s + 148), &zero, 4);   // elapsed = 0
+            fr::Log("Fade: fade-out %08X had been black for %.1f s - fading back in (the game didn't)", s - 68,
+                    elapsed - duration);
+        }
+    }
     __imp__sub_8235C0F0(ctx, base);
     if (!TraceFade() || !s)
         return;
