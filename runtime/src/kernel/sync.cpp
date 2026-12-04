@@ -254,6 +254,52 @@ GUEST_IMPORT(NtWaitForMultipleObjectsEx)
     Ret(ctx, WaitForObjects(objs, Arg(ctx, 2) == 0 /* WaitAll */, DeadlineFromTimeout(Arg(ctx, 5)), Arg(ctx, 4) != 0));
 }
 
+// NtSignalAndWaitForSingleObjectEx(signal_handle, wait_handle, alertable, unused, timeout*):
+// signals one object (an event is set, a semaphore released once, a mutant released)
+// and waits on the other, as Xenia does. Fracture's job threads hand work over with it.
+GUEST_IMPORT(NtSignalAndWaitForSingleObjectEx)
+{
+    auto sig = LookupHandle(Arg(ctx, 0));
+    auto wait = LookupHandle(Arg(ctx, 1));
+    if (!sig || !wait)
+        return Ret(ctx, STATUS_INVALID_HANDLE);
+    switch (sig->type)
+    {
+    case ObjType::Event:
+        SetEventState(std::static_pointer_cast<KEvent>(sig), 1);
+        break;
+    case ObjType::Semaphore:
+    {
+        auto s = std::static_pointer_cast<KSemaphore>(sig);
+        {
+            std::lock_guard lock(DispatchLock());
+            s->SyncFromGuest();
+            if (int64_t(s->count) + 1 > s->max)
+                return Ret(ctx, STATUS_SEMAPHORE_LIMIT_EXCEEDED);
+            s->SetCount(s->count + 1);
+        }
+        DispatchNotify(s.get());
+        break;
+    }
+    case ObjType::Mutant:
+    {
+        auto m = std::static_pointer_cast<KMutant>(sig);
+        {
+            std::lock_guard lock(DispatchLock());
+            if (m->owner != CurrentThread())
+                return Ret(ctx, STATUS_MUTANT_NOT_OWNED);
+            if (--m->recursion == 0)
+                m->owner = nullptr;
+        }
+        DispatchNotify(m.get());
+        break;
+    }
+    default:
+        return Ret(ctx, STATUS_OBJECT_TYPE_MISMATCH);
+    }
+    Ret(ctx, WaitOne(wait, Arg(ctx, 4), Arg(ctx, 2) != 0));
+}
+
 // KeWaitForSingleObject(object*, wait_reason, processor_mode, alertable, timeout*)
 GUEST_IMPORT(KeWaitForSingleObject)
 {

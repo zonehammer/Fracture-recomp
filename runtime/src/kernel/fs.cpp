@@ -821,6 +821,8 @@ GUEST_IMPORT(NtQueryInformationFile)
         WriteNetworkOpenInfo(info, size, Attributes(*f));
         written = 0x38;
         break;
+    case 26: // FileXctdCompressionInformation: unsupported on the console's own discs too (Xenia)
+        return Ret(ctx, STATUS_INVALID_PARAMETER);
     default:
         Log("NtQueryInformationFile: unsupported class %u on \"%s\"", cls, f->guestPath.c_str());
         return Ret(ctx, STATUS_INVALID_INFO_CLASS);

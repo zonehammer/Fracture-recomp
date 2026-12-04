@@ -634,7 +634,7 @@ namespace fr::options
     void SetShowFps(bool v) { s_showFps = v; Save(); }
 }
 
-// Midasm hook (config/FR_config.toml): the present interval D3D's Present has
+// Midasm hook (config/Fracture_config.toml): the present interval D3D's Present has
 // just chosen, in vblanks per frame. The game runs at 2 (30 FPS).
 void FrPresentIntervalHook(PPCRegister& r11)
 {
@@ -642,7 +642,7 @@ void FrPresentIntervalHook(PPCRegister& r11)
         r11.u64 = 1;
 }
 
-// Effect switches (config/FR_config.toml, after the original instruction).
+// Effect switches (config/Fracture_config.toml, after the original instruction).
 // Motion blur: the patch loads the strength from a field that is zero instead.
 void FrMotionBlurHook(PPCRegister& r9, PPCRegister& f31)
 {

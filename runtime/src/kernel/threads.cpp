@@ -487,7 +487,7 @@ using namespace fr;
 {
     LogFatal("Indirect call to 0x%08X, which is not a recompiled function (lr=0x%08llX)",
              target, (unsigned long long)ctx.lr);
-    LogFatal("  If this address is real code, add it to config/FR_config.toml `functions` and recompile.");
+    LogFatal("  If this address is real code, add it to config/Fracture_config.toml `functions` and recompile.");
     LogCrashContext();
     LogFlush();
     os::ShowFatalMessage("Fracture Recomp stopped (the game called code that wasn't recompiled).\n\nThe details are at the end of fracture.log.");
