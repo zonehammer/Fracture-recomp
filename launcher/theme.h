@@ -569,11 +569,13 @@ namespace fr::theme
         Rng rng{ 0x46524143u };   // "FRAC"
         struct Walker { double x, y, angle, width; int steps; };
         std::vector<Walker> walkers;
-        for (int i = 0; i < 9; i++)
+        // They start around the title and run outwards, as if it broke the stone.
+        const double cx = w * 0.55, cy = h * 0.45;
+        for (int i = 0; i < 8; i++)
         {
-            double angle = (i / 9.0) * 6.2832 + rng.Next() * 0.5;
-            walkers.push_back({ w * (0.42 + rng.Next() * 0.22), h * (0.35 + rng.Next() * 0.35), angle,
-                                (1.6 + rng.Next() * 1.6) * k, int((60 + rng.Next() * 80) * k) });
+            double angle = (i / 8.0) * 6.2832 + rng.Next() * 0.6;
+            walkers.push_back({ cx + std::cos(angle) * w * 0.27, cy + std::sin(angle) * h * 0.42, angle,
+                                (1.3 + rng.Next() * 1.3) * k, int((50 + rng.Next() * 70) * k) });
         }
         auto stamp = [&](double cx, double cy, double width) {
             int rad = int(width + 2);
@@ -594,12 +596,18 @@ namespace fr::theme
             for (int s = 0; s < wk.steps; s++)
             {
                 wk.angle += (rng.Next() - 0.5) * 0.9;
-                wk.x += std::cos(wk.angle) * 2.0 * k;
-                wk.y += std::sin(wk.angle) * 2.0 * k;
+                // Stamped every half pixel along the step, so the line is solid.
+                int sub = std::max(1, int(std::ceil(4.0 * k)));
+                double dx = std::cos(wk.angle) * 2.0 * k / sub, dy = std::sin(wk.angle) * 2.0 * k / sub;
+                for (int j = 0; j < sub; j++)
+                {
+                    wk.x += dx;
+                    wk.y += dy;
+                    stamp(wk.x, wk.y, wk.width);
+                }
                 wk.width *= 0.993;
                 if (wk.x < -10 || wk.y < -10 || wk.x > w + 10 || wk.y > h + 10 || wk.width < 0.35)
                     break;
-                stamp(wk.x, wk.y, wk.width);
                 if (rng.Next() < 0.025 && walkers.size() < 60)
                     walkers.push_back({ wk.x, wk.y, wk.angle + (rng.Next() < 0.5 ? -1 : 1) * (0.5 + rng.Next() * 0.7),
                                         wk.width * 0.6, int(wk.steps * 0.5) });
@@ -609,8 +617,8 @@ namespace fr::theme
         Blur(heat, w, h, std::max(2, int(5 * k)));
         for (size_t i = 0; i < r.size(); i++)
         {
-            double glow = std::min(1.0, heat[i] * 2.6);
-            double c = core[i];
+            double glow = std::min(1.0, heat[i] * 1.8);
+            double c = core[i] * 0.85;
             // The stone darkens at the lip of a crack, then the glow and the molten core.
             double lip = std::min(1.0, heat[i] * 6.0) * (1 - c);
             r[i] = float(r[i] * (1 - 0.45 * lip) + glow * 230 + c * 255);
@@ -644,7 +652,7 @@ namespace fr::theme
                     continue;
                 // Fill: white-hot at the top to deep red at the bottom, with a little grain.
                 double t = std::clamp(double(y - top) / (bottom - top), 0.0, 1.0);
-                double grain = (Noise(x / (3.0 * k), y / (3.0 * k), 31) - 0.5) * 30;
+                double grain = (Fbm(x / (6.0 * k), y / (6.0 * k), 31) - 0.5) * 22;
                 double fr, fg, fb;
                 if (t < 0.5)
                 {
@@ -661,10 +669,11 @@ namespace fr::theme
                     fb = 15 - u * 10;
                 }
                 // Cracks run through the letters too.
-                double crack = std::min(1.0, core[i] + heat[i] * 0.8);
-                fr = fr * (1 - 0.55 * crack) + 60 * crack;
-                fg = fg * (1 - 0.55 * crack) + 12 * crack;
-                fb = fb * (1 - 0.55 * crack);
+                // Cracks show faintly through the letters.
+                double crack = std::min(1.0, core[i] * 0.7 + heat[i] * 0.2);
+                fr = fr * (1 - 0.4 * crack) + 70 * crack;
+                fg = fg * (1 - 0.4 * crack) + 16 * crack;
+                fb = fb * (1 - 0.4 * crack);
                 double a = title[i];
                 r[i] = float(r[i] * (1 - a) + (fr + grain) * a);
                 g[i] = float(g[i] * (1 - a) + (fg + grain * 0.6) * a);
