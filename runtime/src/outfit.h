@@ -102,9 +102,9 @@ namespace fr::outfit
     // Fracture: Jet's skin tone (skin_colour). Normal tones scale brightness and
     // warmth; the alien ones take a new hue with the skin's shading kept.
     enum SkinTone { kSkinOriginal, kSkinPale, kSkinTan, kSkinBrown, kSkinDark, kSkinGreen, kSkinBlue, kSkinGrey,
-                    kSkinPurple, kSkinRed, kSkinGold, kSkinCount };
+                    kSkinPurple, kSkinRed, kSkinGold, kSkinInferno, kSkinCount };
     inline const char* const kSkinNames[kSkinCount] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green",
-                                                        "Alien blue", "Alien grey", "Alien purple", "Alien red", "Gold" };
+                                                        "Alien blue", "Alien grey", "Alien purple", "Alien red", "Gold", "Inferno" };
 
     inline void RecolourSkin(float& r, float& g, float& b, int to)
     {
@@ -121,6 +121,18 @@ namespace fr::outfit
         case kSkinPurple: c.h = 275; c.s = std::clamp(c.s * 1.1f, 0.3f, 0.65f); break;
         case kSkinRed: c.h = 356; c.s = std::clamp(c.s * 1.3f, 0.45f, 0.8f); c.v *= 0.9f; break;
         case kSkinGold: c.h = 43; c.s = std::clamp(c.s * 1.4f, 0.5f, 0.85f); c.v = std::min(1.0f, c.v * 1.1f); break;
+        case kSkinInferno:
+        {
+            // Burning: the skin goes charred (dark red-black) and its darker
+            // detail - creases, pores, stubble - glows like embers / lava
+            // cracks, orange to yellow (matches the Fire suit).
+            float glow = std::clamp((0.64f - c.v) / 0.4f, 0.0f, 1.0f);
+            glow = glow * glow * (3 - 2 * glow);
+            c.h = 6 + 40 * glow;
+            c.s = std::clamp(0.85f + 0.1f * glow, 0.0f, 1.0f);
+            c.v = std::min(1.0f, 0.16f + 0.1f * c.v + 0.8f * glow);
+            break;
+        }
         default: break;
         }
         FromHsv(c, r, g, b);

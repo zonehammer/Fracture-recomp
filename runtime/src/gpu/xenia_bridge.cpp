@@ -1114,9 +1114,9 @@ namespace
                     fr::renderer::RecheckTextures();
                 }
                 static const char* kSkin[] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green", "Alien blue",
-                                               "Alien grey", "Alien purple", "Alien red", "Gold" };
+                                               "Alien grey", "Alien purple", "Alien red", "Gold", "Inferno" };
                 int skin = fr::options::SkinColour();
-                if (RowCombo("Skin colour", &skin, kSkin, 11, "Jet's skin tone (face and head)."))
+                if (RowCombo("Skin colour", &skin, kSkin, 12, "Jet's skin tone (face and head). Inferno: charred, glowing like embers - pairs with the Fire suit."))
                 {
                     fr::options::SetSkinColour(skin);
                     fr::renderer::RecheckTextures();

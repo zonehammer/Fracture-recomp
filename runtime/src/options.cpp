@@ -241,7 +241,7 @@ namespace fr::options
             std::fprintf(f, "suit_colour = %d\n", s_outfit.load());
             std::fprintf(f, "# plate_shade: his grey armour plates - 0 original, 1 darker, 2 lighter\n");
             std::fprintf(f, "plate_shade = %d\n", s_hair.load());
-            std::fprintf(f, "# skin_colour: Jet's skin - 0 original, 1 pale, 2 tan, 3 brown, 4 dark, 5 alien green, 6 alien blue, 7 alien grey, 8 alien purple, 9 alien red, 10 gold\n");
+            std::fprintf(f, "# skin_colour: Jet's skin - 0 original, 1 pale, 2 tan, 3 brown, 4 dark, 5 alien green, 6 alien blue, 7 alien grey, 8 alien purple, 9 alien red, 10 gold, 11 inferno\n");
             std::fprintf(f, "skin_colour = %d\n", s_skin.load());
 #endif
             std::fprintf(f, "# skip_intro: 1 = straight to the title screen (no logo / legal movies at startup)\n");
@@ -383,7 +383,7 @@ namespace fr::options
                 else if (!std::strcmp(key, "outfit_colour")) s_outfit = Clamp(value, 0, 7);
                 else if (!std::strcmp(key, "hair_colour")) s_hair = Clamp(value, 0, 8);
                 else if (!std::strcmp(key, "suit_colour")) s_outfit = Clamp(value, 0, 8);
-                else if (!std::strcmp(key, "skin_colour")) s_skin = Clamp(value, 0, 10);
+                else if (!std::strcmp(key, "skin_colour")) s_skin = Clamp(value, 0, 11);
                 else if (!std::strcmp(key, "plate_shade")) s_hair = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "music_volume")) s_musicVolume = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "music_shuffle")) s_musicShuffle = value != 0;
@@ -554,7 +554,7 @@ namespace fr::options
     int OutfitColour() { return s_outfit.load(std::memory_order_relaxed); }
     void SetOutfitColour(int v) { s_outfit = Clamp(v, 0, GAME_FR ? 8 : 7); Save(); }
     int SkinColour() { return s_skin.load(std::memory_order_relaxed); }
-    void SetSkinColour(int v) { s_skin = Clamp(v, 0, 10); Save(); }
+    void SetSkinColour(int v) { s_skin = Clamp(v, 0, 11); Save(); }
     int HairColour() { return s_hair.load(std::memory_order_relaxed); }
     void SetHairColour(int v) { s_hair = Clamp(v, 0, 8); Save(); }
     int MusicMode() { return s_musicMode.load(std::memory_order_relaxed); }
