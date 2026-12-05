@@ -24811,7 +24811,7 @@ index 98eb495..3803cb1 100644
  
  #endif  // XENIA_UI_D3D12_D3D12_API_H_
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.cc b/src/xenia/ui/d3d12/d3d12_presenter.cc
-index 337cbd9..d9e9c14 100644
+index 337cbd9..d5e530d 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.cc
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.cc
 @@ -21,6 +21,9 @@
@@ -24824,7 +24824,235 @@ index 337cbd9..d9e9c14 100644
  #include "xenia/ui/surface_win.h"
  
  DEFINE_bool(
-@@ -892,6 +895,12 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(
+@@ -30,6 +33,16 @@ DEFINE_bool(
+     "cases.",
+     "D3D12");
+ 
++#if XE_WET_RUNTIME
++#include <atomic>
++#include <chrono>
++#include "ffx_api/ffx_api.h"
++#include "ffx_api/ffx_api_loader.h"
++#include "ffx_api/ffx_upscale.h"
++#include "ffx_api/dx12/ffx_api_dx12.h"
++#include "xenia/base/logging.h"
++#endif  // XE_WET_RUNTIME
++
+ namespace xe {
+ namespace ui {
+ namespace d3d12 {
+@@ -46,8 +59,172 @@ namespace shaders {
+ #include "xenia/ui/shaders/bytecode/d3d12_5_1/guest_output_ffx_fsr_rcas_dither_ps.h"
+ #include "xenia/ui/shaders/bytecode/d3d12_5_1/guest_output_ffx_fsr_rcas_ps.h"
+ #include "xenia/ui/shaders/bytecode/d3d12_5_1/guest_output_triangle_strip_rect_vs.h"
++
+ }  // namespace shaders
+ 
++#if XE_WET_RUNTIME
++// An FSR 3.1 pass over each new guest frame, at native resolution with its
++// history reset every frame (so it passes the frame through), only to give
++// OptiScaler an upscaler call to hook: it can then swap the upscaler
++// (DLSS / XeSS / FSR 4) and add frame generation (OptiFG) from its own overlay.
++// Depth and motion vectors are zero (D3D12 zero-fills new committed resources)
++// until real ones are fed. Needs amd_fidelityfx_dx12.dll next to the exe.
++std::atomic<bool> fr_fsr_input{false};
++namespace {
++struct FrFsrState {
++  bool tried = false;
++  HMODULE dll = nullptr;
++  ffxFunctions fn{};
++  ffxContext context = nullptr;
++  uint32_t width = 0, height = 0;
++  Microsoft::WRL::ComPtr<ID3D12Resource> depth, motion, output;
++  uint64_t last_refresh = UINT64_MAX;
++  std::chrono::steady_clock::time_point last_time{};
++  int failures = 0;
++};
++FrFsrState fr_fsr;
++
++void FrFsrMessage(uint32_t type, const wchar_t* message) {
++  char text[512];
++  size_t i = 0;
++  for (; message && message[i] && i + 1 < sizeof(text); ++i) {
++    text[i] = message[i] < 128 ? char(message[i]) : '?';
++  }
++  text[i] = 0;
++  XELOGW("FSR 3.1 input: {}", text);
++}
++
++bool FrFsrMakeTexture(ID3D12Device* device, uint32_t w, uint32_t h,
++                      DXGI_FORMAT format, bool uav,
++                      D3D12_RESOURCE_STATES state,
++                      Microsoft::WRL::ComPtr<ID3D12Resource>& out) {
++  D3D12_RESOURCE_DESC desc = {};
++  desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++  desc.Width = w;
++  desc.Height = h;
++  desc.DepthOrArraySize = 1;
++  desc.MipLevels = 1;
++  desc.Format = format;
++  desc.SampleDesc.Count = 1;
++  desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
++  desc.Flags = uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
++                   : D3D12_RESOURCE_FLAG_NONE;
++  // Not D3D12_HEAP_FLAG_CREATE_NOT_ZEROED: depth and motion stay all zero.
++  return SUCCEEDED(device->CreateCommittedResource(
++      &util::kHeapPropertiesDefault, D3D12_HEAP_FLAG_NONE, &desc, state,
++      nullptr, IID_PPV_ARGS(&out)));
++}
++
++// Returns the texture to show in place of `color` (same size and format,
++// in D3D12Presenter::kGuestOutputInternalState), or null to show `color`.
++ID3D12Resource* FrFsrInput(ID3D12Device* device,
++                           ID3D12GraphicsCommandList* command_list,
++                           ID3D12Resource* color, uint64_t refresh) {
++  FrFsrState& f = fr_fsr;
++  if (f.failures >= 3) {
++    return nullptr;
++  }
++  if (!f.tried) {
++    f.tried = true;
++    f.dll = LoadLibraryW(L"amd_fidelityfx_dx12.dll");
++    if (!f.dll) {
++      XELOGW("FSR 3.1 input: amd_fidelityfx_dx12.dll not found next to the exe");
++      f.failures = 3;
++      return nullptr;
++    }
++    ffxLoadFunctions(&f.fn, f.dll);
++    if (!f.fn.CreateContext || !f.fn.Dispatch || !f.fn.DestroyContext) {
++      XELOGW("FSR 3.1 input: amd_fidelityfx_dx12.dll has no FidelityFX API");
++      f.failures = 3;
++      return nullptr;
++    }
++  }
++  D3D12_RESOURCE_DESC color_desc = color->GetDesc();
++  uint32_t w = uint32_t(color_desc.Width), h = color_desc.Height;
++  if (!f.context || w != f.width || h != f.height) {
++    if (f.context) {
++      f.fn.DestroyContext(&f.context, nullptr);
++      f.context = nullptr;
++    }
++    f.depth.Reset();
++    f.motion.Reset();
++    f.output.Reset();
++    ffxCreateBackendDX12Desc backend = {};
++    backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
++    backend.device = device;
++    ffxCreateContextDescUpscale create = {};
++    create.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
++    create.header.pNext = &backend.header;
++    create.flags = FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE;
++    create.maxRenderSize = {w, h};
++    create.maxUpscaleSize = {w, h};
++    create.fpMessage = FrFsrMessage;
++    if (f.fn.CreateContext(&f.context, &create.header, nullptr) !=
++            FFX_API_RETURN_OK ||
++        !FrFsrMakeTexture(device, w, h, DXGI_FORMAT_R32_FLOAT, false,
++                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
++                          f.depth) ||
++        !FrFsrMakeTexture(device, w, h, DXGI_FORMAT_R16G16_FLOAT, false,
++                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
++                          f.motion) ||
++        !FrFsrMakeTexture(device, w, h, D3D12Presenter::kGuestOutputFormat,
++                          true, D3D12Presenter::kGuestOutputInternalState,
++                          f.output)) {
++      XELOGW("FSR 3.1 input: could not create the context / textures ({}x{})",
++             w, h);
++      f.context = nullptr;
++      ++f.failures;
++      return nullptr;
++    }
++    f.width = w;
++    f.height = h;
++    f.last_refresh = UINT64_MAX;
++    XELOGI("FSR 3.1 input: ready at {}x{}", w, h);
++  }
++  if (refresh == f.last_refresh) {
++    return f.output.Get();  // the same guest frame painted again
++  }
++  auto now = std::chrono::steady_clock::now();
++  float dt_ms = f.last_time.time_since_epoch().count()
++                    ? std::chrono::duration<float, std::milli>(now - f.last_time)
++                          .count()
++                    : 16.7f;
++  f.last_time = now;
++  ffxDispatchDescUpscale d = {};
++  d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
++  d.commandList = command_list;
++  // The guest output is in kGuestOutputInternalState (pixel shader read).
++  d.color = ffxApiGetResourceDX12(color, FFX_API_RESOURCE_STATE_PIXEL_READ);
++  d.depth = ffxApiGetResourceDX12(f.depth.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
++  d.motionVectors =
++      ffxApiGetResourceDX12(f.motion.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
++  d.output = ffxApiGetResourceDX12(f.output.Get(), FFX_API_RESOURCE_STATE_PIXEL_READ,
++                                   FFX_API_RESOURCE_USAGE_UAV);
++  d.jitterOffset = {0.0f, 0.0f};
++  d.motionVectorScale = {float(w), float(h)};
++  d.renderSize = {w, h};
++  d.upscaleSize = {w, h};
++  d.enableSharpening = false;
++  d.sharpness = 0.0f;
++  d.frameTimeDelta = std::min(std::max(dt_ms, 1.0f), 100.0f);
++  d.preExposure = 1.0f;
++  d.reset = true;  // no real motion vectors yet: no history (a pass-through)
++  d.cameraNear = 0.1f;
++  d.cameraFar = 10000.0f;
++  d.cameraFovAngleVertical = 1.0f;
++  d.viewSpaceToMetersFactor = 1.0f;
++  d.flags = 0;
++  if (f.fn.Dispatch(&f.context, &d.header) != FFX_API_RETURN_OK) {
++    XELOGW("FSR 3.1 input: dispatch failed");
++    ++f.failures;
++    return nullptr;
++  }
++  f.last_refresh = refresh;
++  return f.output.Get();
++}
++}  // namespace
++#endif  // XE_WET_RUNTIME
++
+ D3D12Presenter::~D3D12Presenter() {
+   // Await completion of the usage of everything before destroying anything,
+   // irrespective of the declaration order in the class.
+@@ -502,6 +679,9 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(
+   GuestOutputProperties guest_output_properties;
+   GuestOutputPaintConfig guest_output_paint_config;
+   Microsoft::WRL::ComPtr<ID3D12Resource> guest_output_resource;
++#if XE_WET_RUNTIME
++  uint64_t fr_guest_output_refresh = 0;
++#endif
+   {
+     uint32_t guest_output_mailbox_index;
+     std::unique_lock<std::mutex> guest_output_consumer_lock(
+@@ -510,6 +690,10 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(
+     if (guest_output_mailbox_index != UINT32_MAX) {
+       guest_output_resource =
+           guest_output_resources_[guest_output_mailbox_index].second;
++#if XE_WET_RUNTIME
++      fr_guest_output_refresh =
++          guest_output_resources_[guest_output_mailbox_index].first;
++#endif
+     }
+     // Incremented the reference count of the guest output resource - safe to
+     // leave the consumer critical section now as everything here either will be
+@@ -517,6 +701,16 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(
+     // (and multiple threads can't paint the main target at the same time).
+   }
+ 
++#if XE_WET_RUNTIME
++  if (guest_output_resource && fr_fsr_input.load(std::memory_order_relaxed)) {
++    if (ID3D12Resource* fsr_output =
++            FrFsrInput(device, command_list, guest_output_resource.Get(),
++                       fr_guest_output_refresh)) {
++      guest_output_resource = fsr_output;
++    }
++  }
++#endif
++
+   if (guest_output_resource) {
+     GuestOutputPaintFlow guest_output_flow = GetGuestOutputPaintFlow(
+         guest_output_properties, paint_context_.swap_chain_width,
+@@ -892,6 +1086,12 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(
            default:
              break;
          }
@@ -24837,7 +25065,7 @@ index 337cbd9..d9e9c14 100644
          if (effect_constants_size) {
            command_list->SetGraphicsRoot32BitConstants(
                UINT(GuestOutputPaintRootParameter::kEffectConstants),
-@@ -1365,6 +1374,20 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
+@@ -1365,6 +1565,20 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
          guest_output_paint_pipeline_desc.PS.BytecodeLength =
              sizeof(shaders::guest_output_ffx_fsr_rcas_dither_ps);
          break;
@@ -24858,7 +25086,7 @@ index 337cbd9..d9e9c14 100644
        default:
          // Not supported by this implementation.
          continue;
-@@ -1383,6 +1406,12 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
+@@ -1383,6 +1597,12 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
              "D3D12Presenter: Failed to create the guest output painting "
              "pipeline for effect {} writing to an intermediate texture",
              i);
@@ -24871,7 +25099,7 @@ index 337cbd9..d9e9c14 100644
          return false;
        }
      }
-@@ -1395,6 +1424,12 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
+@@ -1395,6 +1615,12 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
              "D3D12Presenter: Failed to create the guest output painting "
              "pipeline for effect {} writing to a swap chain buffer",
              i);
@@ -24885,10 +25113,30 @@ index 337cbd9..d9e9c14 100644
        }
      }
 diff --git a/src/xenia/ui/d3d12/d3d12_presenter.h b/src/xenia/ui/d3d12/d3d12_presenter.h
-index a02a7e5..1e2efdf 100644
+index a02a7e5..370485f 100644
 --- a/src/xenia/ui/d3d12/d3d12_presenter.h
 +++ b/src/xenia/ui/d3d12/d3d12_presenter.h
-@@ -102,6 +102,10 @@ class D3D12Presenter final : public Presenter {
+@@ -11,6 +11,7 @@
+ #define XENIA_UI_D3D12_D3D12_PRESENTER_H_
+ 
+ #include <array>
++#include <atomic>
+ #include <cstdint>
+ #include <memory>
+ #include <utility>
+@@ -53,6 +54,11 @@ class D3D12UIDrawContext final : public UIDrawContext {
+   uint64_t submission_index_completed_;
+ };
+ 
++#if XE_WET_RUNTIME
++// FSR 3.1 pass-through for OptiScaler to hook (d3d12_presenter.cc).
++extern std::atomic<bool> fr_fsr_input;
++#endif
++
+ class D3D12Presenter final : public Presenter {
+  public:
+   static constexpr DXGI_FORMAT kGuestOutputFormat =
+@@ -102,6 +108,10 @@ class D3D12Presenter final : public Presenter {
  
    bool CaptureGuestOutput(RawImage& image_out) override;
  
@@ -24899,7 +25147,7 @@ index a02a7e5..1e2efdf 100644
    void AwaitUISubmissionCompletionFromUIThread(uint64_t submission_index) {
      ui_completion_timeline_->AwaitSubmissionAndUpdateCompleted(
          submission_index);
-@@ -123,6 +127,9 @@ class D3D12Presenter final : public Presenter {
+@@ -123,6 +133,9 @@ class D3D12Presenter final : public Presenter {
    PaintResult PaintAndPresentImpl(bool execute_ui_drawers) override;
  
   private:
@@ -24909,7 +25157,7 @@ index a02a7e5..1e2efdf 100644
    struct GuestOutputPaintRectangleConstants {
      union {
        struct {
-@@ -175,6 +182,11 @@ class D3D12Presenter final : public Presenter {
+@@ -175,6 +188,11 @@ class D3D12Presenter final : public Presenter {
        case GuestOutputPaintEffect::kFsrRcas:
        case GuestOutputPaintEffect::kFsrRcasDither:
          return kGuestOutputPaintRootSignatureIndexFsrRcas;

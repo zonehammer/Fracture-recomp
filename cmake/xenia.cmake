@@ -158,6 +158,8 @@ if(WIN32)
     add_library(xe_ui_d3d12 STATIC ${XE_UI_D3D12_SOURCES})
     xe_target(xe_ui_d3d12)
     target_link_libraries(xe_ui_d3d12 PUBLIC xe_ui)
+    # AMD FidelityFX API headers (FSR 3.1 pass for OptiScaler; thirdparty/fidelityfx).
+    target_include_directories(xe_ui_d3d12 PRIVATE ${FR_ROOT}/thirdparty/fidelityfx/include)
 
     xe_platform_files(XE_GPU_D3D12_SOURCES ${XE_SRC}/gpu/d3d12)
     add_library(xe_gpu_d3d12 STATIC ${XE_GPU_D3D12_SOURCES})

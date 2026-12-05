@@ -117,7 +117,7 @@ namespace
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kBrightnessValue, kContrast, kContrastValue, kGamma, kGammaValue, kSaturation, kSaturationValue, kFov, kFovValue, kAsyncShaders, kShaderPreload, kLanguage,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin,
+        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin, kFsrInput,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + fr::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -567,6 +567,7 @@ namespace
             int pick = Selected(kLanguage);
             s_ini.Set("language", kLanguageIds[pick >= 0 && pick < 6 ? pick : 0]);
         }
+        s_ini.Set("optiscaler_input", Checked(kFsrInput));
         s_ini.Set("suit_colour", std::max(0, Selected(kSuit)));
         s_ini.Set("plate_shade", std::max(0, Selected(kPlates)));
         s_ini.Set("skin_colour", std::max(0, Selected(kSkin)));
@@ -1471,6 +1472,7 @@ namespace
         Check(kSaveBackups, L"Back up saves at start", 517, 264, ini.Get("save_backups", 1) != 0, 155);
         Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 288, 145, 26, kSaves);
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
+        Check(kFsrInput, L"OptiScaler hook (FSR 3.1: DLSS / FSR / frame gen)", 362, 322, ini.Get("optiscaler_input", 0) != 0, 310);
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
         Group(L"Picture", 10, 362, 670, 64);

@@ -58,6 +58,8 @@ namespace fr::options
     void SetVibration(bool v);
     bool GpuWait();
     void SetGpuWait(bool v);
+    bool FsrInput();         // FSR 3.1 pass-through for OptiScaler to hook (D3D12)
+    void SetFsrInput(bool v);
     bool Rov();              // EDRAM through rasterizer-ordered views (restart)
     void SetRov(bool v);
     bool AdaptiveWatch();
