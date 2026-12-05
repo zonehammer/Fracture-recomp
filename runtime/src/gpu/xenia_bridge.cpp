@@ -1053,7 +1053,7 @@ namespace
                 if (fr::options::ResolutionScale() != fr::options::RunningResolutionScale())
                     Note("Restart the game to change the resolution.");
             }
-#if GAME_DS
+#if GAME_DS || GAME_FR
             {
                 bool wide = fr::options::Widescreen();
                 if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view in play. Sharpest after a restart."))
@@ -1088,7 +1088,7 @@ namespace
             {
                 int fov = fr::options::CameraFov(), pick = fov;
 #if GAME_FR
-                Row("Field of view", "Horizontal, in degrees. 52 is the game's own.");
+                Row("Field of view", "Horizontal, in degrees at 16:9 (wider screens see more at the sides). 52 is the game's own.");
 #else
                 Row("Field of view", "The game's camera field of view. 65 is the game's own.");
 #endif
@@ -1897,6 +1897,15 @@ namespace fr::renderer
         xe::gpu::fr_grain_ps_hash = 0x029708117BD45251ull;
         xe::gpu::fr_border_ps_hash = 1;   // (none)
 #endif
+#if GAME_FR
+        // Fracture: the HUD-in-the-middle option needs the final composite's
+        // pixel shader (the draws after it in a frame are the HUD). Not known
+        // yet: until it is, set FR_GRAIN_PS=<hash> (from an F9 trace in play:
+        // the full-screen draw just before the reticle's C1313A2F054EB4CA).
+        // No border rectangles.
+        xe::gpu::fr_grain_ps_hash = 1;   // (unknown: HUD spans the screen)
+        xe::gpu::fr_border_ps_hash = 1;
+#endif
         // Diagnostics: FR_SKIP_SHADER=<hash> never draws that shader (as the
         // Shift+F9 pass probe does one at a time), e.g. to see behind a layer.
         if (const char* v = std::getenv("FR_SKIP_SHADER"))
@@ -2192,7 +2201,7 @@ namespace fr::renderer
     {
         constexpr float k169 = 16.0f / 9.0f;
         uint32_t w = 1280, h = 720;
-#if GAME_CONAN || GAME_DS
+#if GAME_CONAN || GAME_DS || GAME_FR
         // Only gameplay (frames where the game's 3D camera was set up) fills the
         // wider screen; menus and movies stay 16:9.
         bool gameplay = fr::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < 300000000ull;

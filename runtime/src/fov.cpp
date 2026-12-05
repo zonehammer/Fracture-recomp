@@ -89,6 +89,10 @@ PPC_FUNC(sub_82C7E590)
 // column, aspect between 1.2 and 2.6 (the 16:9 game camera, not square shadow /
 // cube-map cameras) - gets its x and y scale multiplied by
 // tan(52.5 / 2) / tan(fov / 2), so the game's own zoom (aiming) stays relative.
+// Widescreen (Hor+): with the option on and a window wider than 16:9, the x
+// scale is also divided by how much wider it is, so the vertical view stays and
+// the sides open up. Seeing the game camera marks the frame as gameplay
+// (menus and movies stay 16:9; renderer DisplayAspect).
 #include "log.h"
 #include <atomic>
 extern "C" void __imp__sub_82C52DF0(PPCContext& ctx, uint8_t* base);
@@ -96,17 +100,24 @@ PPC_FUNC(sub_82C52DF0)
 {
     int fov = fr::options::CameraFov();
     double x = ctx.f1.f64, y = ctx.f6.f64;
-    if (fov != 52 && x > 0 && y > 0 && y / x > 1.2 && y / x < 2.6 && ctx.f2.f64 == 0 && ctx.f3.f64 == 0 &&
+    if (x > 0 && y > 0 && y / x > 1.2 && y / x < 2.6 && ctx.f2.f64 == 0 && ctx.f3.f64 == 0 &&
         ctx.f4.f64 == 0 && ctx.f5.f64 == 0 && ctx.f7.f64 == 0 && ctx.f8.f64 == 0 && std::fabs(ctx.f12.f64) == 1.0 &&
         ctx.f13.f64 == 0)
     {
+        fr::renderer::NoteGameplayView();
+        double wide = fr::renderer::DisplayAspect() / (16.0 / 9.0);
+        if (fov == 52 && wide < 1.001)
+        {
+            __imp__sub_82C52DF0(ctx, base);
+            return;
+        }
         constexpr double kDegToHalfRad = 3.14159265358979 / 360.0;
         double scale = std::tan(52.5 * kDegToHalfRad) / std::tan(fov * kDegToHalfRad);
         static std::atomic<int> s_logged{ 0 };
         if (s_logged.fetch_add(1) == 0)
-            fr::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees", x, y,
-                    2 * std::atan(1 / x) * 180 / 3.14159265358979, fov);
-        ctx.f1.f64 = x * scale;
+            fr::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees, %.2fx wider", x, y,
+                    2 * std::atan(1 / x) * 180 / 3.14159265358979, fov, wide);
+        ctx.f1.f64 = x * scale / wide;
         ctx.f6.f64 = y * scale;
     }
     __imp__sub_82C52DF0(ctx, base);
