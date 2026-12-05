@@ -628,8 +628,10 @@ namespace fr::prompt_art
         }
         else
         {
-            segs = SymbolStrokes(sym, cx, cy, inner, width, ringR);
-            width *= 0.85f;
+            // Symbol bigger and a touch heavier than the first version (it read
+            // as small and thin at the game's 32 pixels).
+            segs = SymbolStrokes(sym, cx, cy, inner * 1.18f, width, ringR);
+            width *= 1.05f;
             SymbolColour(sym, sr, sg, sb);
         }
         for (int y = 0; y < h; y++)
@@ -637,11 +639,13 @@ namespace fr::prompt_art
             {
                 Rgba& p = px[y * w + x];
                 float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = std::sqrt(dx * dx + dy * dy);
-                // Grey the rim (it carried the old colour's fringe).
-                int l = (p.r * 3 + p.g * 6 + p.b) / 10;
+                // The rim: a clean grey bevel, lit from the top left - not the old
+                // pixels, which carried the old colour's fringe and the ends of
+                // the old letter (grey dashes at the bottom).
+                float rimT = std::clamp((dx + dy) / (2 * R) * 0.5f + 0.5f, 0.0f, 1.0f);
+                int l = int(118 - 70 * rimT);
                 if (d >= inner)
                 {
-                    l = l * 6 / 10;
                     p.r = p.g = p.b = uint8_t(l);
                     continue;
                 }
@@ -1007,7 +1011,9 @@ namespace fr::prompt_art
         }
         // The new label where the old one was, in its colour (bold, like the game's).
         float cx = (x0 + x1 + 1) * 0.5f, cy = (y0 + y1 + 1) * 0.5f;
-        float bw = std::max((x1 - x0 + 1) * 1.2f, w * 0.72f), bh = (y1 - y0 + 1) * 1.3f;
+        // The new label fits where the old letters were, at about their weight
+        // (larger and bolder crowded the trigger shapes: L2 / R2).
+        float bw = std::max((x1 - x0 + 1) * 1.1f, w * 0.5f), bh = (y1 - y0 + 1) * 1.15f;
         std::vector<Seg> segs;
         std::vector<Box> boxes;
         float width = 1.5f;
