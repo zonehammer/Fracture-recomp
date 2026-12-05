@@ -1354,7 +1354,7 @@ namespace
                 bool invert = fr::options::MouseInvertY();
                 if (RowCheck("Invert mouse Y", &invert))
                     fr::options::SetMouseInvertY(invert);
-#if GAME_DS
+#if GAME_DS || GAME_FR
                 bool native = fr::options::MouseNative();
                 if (RowCheck("Native mouse look", &native,
                              "The mouse turns the camera directly by an angle (no stick dead zone, acceleration or "

@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 namespace
 {
@@ -187,3 +188,70 @@ void FrMouseLookTurn(PPCRegister& r1, PPCRegister& r30, PPCRegister& r31, PPCReg
         AddTurn(f2, t_turn.pitch, sy, f28.f64, 1);
     }
 }
+
+#if GAME_FR
+// Fracture: native mouse look. ThirdPersonControlComponent's input update (vtable
+// slot 40, sub_82ECB018) reads the look stick from the player's controller
+// (+0xE0), runs it through sub_82ECAA98 - outer dead zone (+0x94), clamp to the
+// unit circle, turning curve, heading / pitch acceleration (+0x98..+0x108:
+// instant speed, delay, time, curves) - and writes the result back as the look
+// rates the camera turns by (rate x the game's turn speed x frame time).
+//
+// With native look on, the mouse skips all of that: its motion this frame is
+// added to sub_82ECAA98's output as a rate that turns a fixed angle per count
+// (sensitivity 50 = 0.066 degrees, as WET). The game's turn speed isn't known
+// here, so a nominal one (FR_LOOK_DEG_PER_SEC, default 180) converts the angle
+// into a rate; the sensitivity slider covers the rest. The mouse stops feeding
+// the right stick while this runs (input.cpp NativeLookActive); turrets, vehicles
+// and menus keep the stick emulation.
+extern "C" void __imp__sub_82ECAA98(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82ECAA98)
+{
+    uint32_t look = ctx.r4.u32;
+    __imp__sub_82ECAA98(ctx, base);
+    if (Disabled() || !fr::options::MouseAim() || !fr::options::MouseNative() || !look)
+        return;
+    double dx, dy;
+    if (!fr::TakeLookDelta(dx, dy))
+        return;
+    // Frame time of the game's input update.
+    static double s_last = 0;
+    double now = Now(), dt = now - s_last;
+    s_last = now;
+    if (!(dt > 0.002))
+        dt = 0.002;
+    if (dt > 0.1)
+        dt = 0.1;
+    if (dx == 0 && dy == 0)
+        return;
+    s_lastMotion = now;
+    static const double degPerSec = [] {
+        const char* v = std::getenv("FR_LOOK_DEG_PER_SEC");
+        double d = v ? std::atof(v) : 0;
+        return d > 1 ? d : 180.0;
+    }();
+    static std::atomic<bool> s_logged{ false };
+    if (!s_logged.exchange(true))
+        fr::Log("Mouse: native look in use (ThirdPersonControlComponent, sensitivity %d, nominal turn speed %.0f deg/s)",
+                fr::options::MouseSensitivity(), degPerSec);
+    double degPerCount = 0.066 * fr::options::MouseSensitivity() / 50.0;
+    double toRate = degPerCount / (degPerSec * dt);
+    double rx = dx * toRate;
+    double ry = -dy * toRate;   // the cursor's y grows downwards, the stick's upwards
+    if (fr::options::MouseInvertY())
+        ry = -ry;
+    auto addF = [&](uint32_t a, double v) {
+        uint32_t u = PPC_LOAD_U32(a);
+        float f;
+        std::memcpy(&f, &u, 4);
+        double r = double(f) + v;
+        if (!std::isfinite(r))
+            return;
+        f = float(std::clamp(r, -50.0, 50.0));
+        std::memcpy(&u, &f, 4);
+        PPC_STORE_U32(a, u);
+    };
+    addF(look, rx);
+    addF(look + 4, ry);
+}
+#endif
