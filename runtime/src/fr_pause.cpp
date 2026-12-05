@@ -357,3 +357,82 @@ PPC_FUNC(sub_82B3DE10)
     __imp__sub_82B3DE10(ctx, base);
 }
 #endif
+
+// ---- Heap overlap detector (the crash after the tutorial) ----
+// The turret object's last field gets a small-block header of ANOTHER heap
+// (tag 's', heap 0x3F; the turret is in heap 0x3B): two heaps hand out
+// overlapping memory. Every pool block given out (sub_82A6B0D8: pool r3, size
+// r4 -> block r3) and returned (sub_82A6B200: pool, block, size) is tracked;
+// a block handed out over one still in use is logged with both owners.
+// FR_HEAP_CHECK=0 turns it off.
+#if GAME_FR
+#include <map>
+#include <thread>
+namespace
+{
+    struct LiveBlock { uint32_t end, pool, lr; double t; uint32_t thread; };
+    std::mutex s_heapLock;
+    std::map<uint32_t, LiveBlock> s_live;
+    std::atomic<int> s_overlaps{ 0 };
+    bool HeapCheck()
+    {
+        static const bool on = [] { const char* v = std::getenv("FR_HEAP_CHECK"); return !v || *v != '0'; }();
+        return on;
+    }
+    uint32_t ThreadTag() { return uint32_t(std::hash<std::thread::id>{}(std::this_thread::get_id()) & 0xFFFF); }
+}
+
+extern "C" void __imp__sub_82A6B0D8(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82A6B0D8)
+{
+    uint32_t pool = ctx.r3.u32, size = ctx.r4.u32, lr = uint32_t(ctx.lr);
+    __imp__sub_82A6B0D8(ctx, base);
+    uint32_t block = ctx.r3.u32;
+    if (!HeapCheck() || !block || !size)
+        return;
+    double now = Now();
+    std::lock_guard lock(s_heapLock);
+    auto next = s_live.lower_bound(block);
+    auto report = [&](uint32_t start, const LiveBlock& b) {
+        if (s_overlaps.fetch_add(1) < 24)
+            fr::Log("HEAP OVERLAP: block %08X-%08X (pool %08X, lr %08X, thread %04X) given out over live block "
+                    "%08X-%08X (pool %08X, lr %08X, thread %04X, %.2f s earlier)",
+                    block, block + size, pool, lr, ThreadTag(), start, b.end, b.pool, b.lr, b.thread, now - b.t);
+    };
+    if (next != s_live.end() && next->first < block + size)
+        report(next->first, next->second);
+    if (next != s_live.begin())
+    {
+        auto prev = std::prev(next);
+        if (prev->second.end > block)
+            report(prev->first, prev->second);
+    }
+    s_live[block] = { block + size, pool, lr, now, ThreadTag() };
+}
+
+extern "C" void __imp__sub_82A6B200(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82A6B200)
+{
+    if (HeapCheck() && ctx.r4.u32)
+    {
+        std::lock_guard lock(s_heapLock);
+        s_live.erase(ctx.r4.u32);
+    }
+    __imp__sub_82A6B200(ctx, base);
+}
+#endif
+
+// A pool page given back (sub_82A6ADE0: pool r3, 64 KB page r4): its blocks go too.
+#if GAME_FR
+extern "C" void __imp__sub_82A6ADE0(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82A6ADE0)
+{
+    if (HeapCheck() && ctx.r4.u32)
+    {
+        uint32_t page = ctx.r4.u32 & 0xFFFF0000u;
+        std::lock_guard lock(s_heapLock);
+        s_live.erase(s_live.lower_bound(page), s_live.lower_bound(page + 0x10000));
+    }
+    __imp__sub_82A6ADE0(ctx, base);
+}
+#endif
