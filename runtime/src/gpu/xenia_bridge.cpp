@@ -1942,7 +1942,9 @@ namespace fr::renderer
         // flickered (worse with resolution scaling). Rounded to the guest's
         // precision in the pixel shaders instead. FR_DEPTH24_PS=0/1 overrides.
         {
-            bool ps = GAME_FNC || GAME_DS || GAME_FR;
+            // (Fight Night and Dark Sector; Fracture uses Xenia's default - these
+            // settings were copied over from Fight Night.)
+            bool ps = GAME_FNC || GAME_DS;
             if (const char* v = std::getenv("FR_DEPTH24_PS"))
                 ps = std::atoi(v) != 0;
             cvars::depth_float24_convert_in_pixel_shader = ps;
@@ -1957,9 +1959,9 @@ namespace fr::renderer
         // As FNC Reborn (another Fracture port) sets it: Fracture's 2x MSAA
         // emulated with 4x samples rather than the host's own 2x pattern.
         // FR_NATIVE_2X_MSAA=0/1 overrides.
-        if (GAME_FNC || GAME_DS || GAME_FR)
+        if (GAME_FNC || GAME_DS)   // Fracture: Xenia's default
             cvars::native_2x_msaa = false;
-        xe::gpu::fr_rt_no_edram_wrap = GAME_FNC || GAME_DS || GAME_FR;
+        xe::gpu::fr_rt_no_edram_wrap = GAME_FNC || GAME_DS;   // Fracture: Xenia's default
         if (const char* v = std::getenv("FR_RT_NO_EDRAM_WRAP"))
             xe::gpu::fr_rt_no_edram_wrap = std::atoi(v) != 0;
         if (const char* v = std::getenv("FR_NATIVE_2X_MSAA"))
