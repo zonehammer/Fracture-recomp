@@ -450,6 +450,12 @@ namespace
         static const bool on = [] { const char* v = std::getenv("FR_HEAP_CHECK"); return !v || *v != '0'; }();
         return on;
     }
+    // FR_HEAP_GUARD=0: report double frees / pages released in use, but let them happen.
+    bool HeapGuard()
+    {
+        static const bool on = [] { const char* v = std::getenv("FR_HEAP_GUARD"); return !v || *v != '0'; }();
+        return on && HeapCheck();
+    }
     uint32_t ThreadTag() { return uint32_t(std::hash<std::thread::id>{}(std::this_thread::get_id()) & 0xFFFF); }
 }
 
@@ -484,18 +490,35 @@ PPC_FUNC(sub_82A6B0D8)
 extern "C" void __imp__sub_82A6B200(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82A6B200)
 {
+    bool wasLive = true;
     if (HeapCheck() && ctx.r4.u32)
     {
         std::lock_guard lock(s_heapLock);
-        s_live.erase(ctx.r4.u32);
+        wasLive = s_live.erase(ctx.r4.u32) != 0;
     }
     if (uint32_t p = ctx.r4.u32)
     {
         FreeRec r{ p, Now(), {} };
         GuestChain(ctx, r.chain, 8);
+        if (!wasLive)
+        {
+            // Freed twice (or never handed out by this pool): the second free
+            // makes the page look emptier than it is, so it's given back - and
+            // to another heap - while a block in it is still in use.
+            static std::atomic<int> s_n{ 0 };
+            if (s_n.fetch_add(1) < 24)
+            {
+                fr::Log("HEAP DOUBLE FREE: block %08X (pool %08X, size %u) is not in use - %s; chain %08X %08X %08X %08X "
+                        "%08X %08X %08X %08X", p, ctx.r3.u32, ctx.r5.u32, HeapGuard() ? "free skipped" : "freed anyway",
+                        r.chain[0], r.chain[1], r.chain[2], r.chain[3], r.chain[4], r.chain[5], r.chain[6], r.chain[7]);
+                LogFreeOf(p, "  previous free of block");
+            }
+        }
         std::lock_guard lock(s_freeLock);
         s_frees[FreeSlot(p)] = r;
     }
+    if (!wasLive && HeapGuard())
+        return;
     __imp__sub_82A6B200(ctx, base);
 }
 #endif
@@ -509,7 +532,20 @@ PPC_FUNC(sub_82A6ADE0)
     {
         uint32_t page = ctx.r4.u32 & 0xFFFF0000u;
         std::lock_guard lock(s_heapLock);
-        s_live.erase(s_live.lower_bound(page), s_live.lower_bound(page + 0x10000));
+        auto first = s_live.lower_bound(page), last = s_live.lower_bound(page + 0x10000);
+        if (first != last)
+        {
+            // A page given back with blocks in it still in use: they'd end up
+            // under another heap's blocks (the crash after the tutorial).
+            static std::atomic<int> s_n{ 0 };
+            if (s_n.fetch_add(1) < 24)
+                fr::Log("HEAP PAGE RELEASED WHILE IN USE: page %08X (pool %08X) still has block %08X (lr %08X, %.2f s old)%s",
+                        page, ctx.r3.u32, first->first, first->second.lr, Now() - first->second.t,
+                        HeapGuard() ? " - kept" : "");
+            if (HeapGuard())
+                return;
+        }
+        s_live.erase(first, last);
     }
     __imp__sub_82A6ADE0(ctx, base);
 }
