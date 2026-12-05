@@ -1898,12 +1898,13 @@ namespace fr::renderer
         xe::gpu::fr_border_ps_hash = 1;   // (none)
 #endif
 #if GAME_FR
-        // Fracture: the HUD-in-the-middle option needs the final composite's
-        // pixel shader (the draws after it in a frame are the HUD). Not known
-        // yet: until it is, set FR_GRAIN_PS=<hash> (from an F9 trace in play:
-        // the full-screen draw just before the reticle's C1313A2F054EB4CA).
-        // No border rectangles.
-        xe::gpu::fr_grain_ps_hash = 1;   // (unknown: HUD spans the screen)
+        // Fracture's final composite (F9 trace in play, 2026-12-05): the opaque
+        // full-screen pass that combines the 1280x720 scene, the bloom and the
+        // colour-grading lookup into the frame. The draws after it in a frame
+        // are the HUD (the reload reticle first), kept 16:9 in the middle of a
+        // wider screen by "HUD in the middle". No border rectangles. FR_GRAIN_PS
+        // below still overrides it for testing.
+        xe::gpu::fr_grain_ps_hash = 0x06E3D217F7E3183Cull;
         xe::gpu::fr_border_ps_hash = 1;
 #endif
         // Diagnostics: FR_SKIP_SHADER=<hash> never draws that shader (as the
