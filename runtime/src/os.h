@@ -3,9 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <string>
+
 namespace fr::os
 {
     // Address space
+    // The folder the running exe is in, with a trailing separator ("" if unknown).
+    std::string ExeDir();
     void* Reserve(size_t size);                 // PROT_NONE / MEM_RESERVE
 
     // Reserves `total` bytes of address space in which every `views[i]` range maps the

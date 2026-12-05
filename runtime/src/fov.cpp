@@ -113,10 +113,14 @@ PPC_FUNC(sub_82C52DF0)
         }
         constexpr double kDegToHalfRad = 3.14159265358979 / 360.0;
         double scale = std::tan(52.5 * kDegToHalfRad) / std::tan(fov * kDegToHalfRad);
+        // Diagnostics (sprint warp): each new projection seen, up to 40.
         static std::atomic<int> s_logged{ 0 };
-        if (s_logged.fetch_add(1) == 0)
-            fr::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees, %.2fx wider", x, y,
-                    2 * std::atan(1 / x) * 180 / 3.14159265358979, fov, wide);
+        static std::atomic<uint64_t> s_lastX{ 0 };
+        uint64_t xbits;
+        std::memcpy(&xbits, &x, 8);
+        if (s_lastX.exchange(xbits) != xbits && s_logged.fetch_add(1) < 40)
+            fr::Log("FOV: camera projection %.4f x %.4f (horizontal %.1f degrees) scaled for %d degrees, %.2fx wider, from lr 0x%08X", x, y,
+                    2 * std::atan(1 / x) * 180 / 3.14159265358979, fov, wide, uint32_t(ctx.lr));
         ctx.f1.f64 = x * scale / wide;
         ctx.f6.f64 = y * scale;
     }

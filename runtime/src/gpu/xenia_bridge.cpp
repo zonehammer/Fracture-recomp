@@ -2206,6 +2206,12 @@ namespace fr::renderer
         // Only gameplay (frames where the game's 3D camera was set up) fills the
         // wider screen; menus and movies stay 16:9.
         bool gameplay = fr::os::MonotonicNs() - s_gameplayViewNs.load(std::memory_order_relaxed) < 300000000ull;
+        {
+            // Diagnostics (sprint warp): when the wider view turns on and off.
+            static std::atomic<int> s_last{ -1 }, s_changes{ 0 };
+            if (s_last.exchange(gameplay) != int(gameplay) && s_changes.fetch_add(1) < 60)
+                fr::renderer_host::Log(gameplay ? "Widescreen: gameplay view on" : "Widescreen: gameplay view off");
+        }
 #else
         constexpr bool gameplay = true;
 #endif

@@ -610,3 +610,25 @@ namespace fr::os
 #endif
     }
 }
+
+namespace fr::os
+{
+    std::string ExeDir()
+    {
+#ifdef _WIN32
+        char path[MAX_PATH * 2] = {};
+        DWORD n = GetModuleFileNameA(nullptr, path, DWORD(sizeof(path)));
+        if (n == 0 || n >= sizeof(path))
+            return {};
+#else
+        char path[4096] = {};
+        ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+        if (n <= 0)
+            return {};
+        path[n] = 0;
+#endif
+        std::string s(path);
+        size_t slash = s.find_last_of("\\/");
+        return slash == std::string::npos ? std::string() : s.substr(0, slash + 1);
+    }
+}

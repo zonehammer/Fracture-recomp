@@ -32,7 +32,39 @@ namespace fr::options
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
         std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 };
-        constexpr const char* kFile = "fracture.ini";
+        // fracture.ini lives next to the exe, where the launcher edits it - not in
+        // whatever folder the game was started from (two copies drifted apart:
+        // launcher settings "not saving"). An older copy in the current folder
+        // is taken over once if there's none next to the exe yet.
+        const char* IniFile()
+        {
+            static const std::string path = [] {
+                std::string dir = fr::os::ExeDir();
+                std::string next = dir + "fracture.ini";
+                if (dir.empty())
+                    return std::string("fracture.ini");
+                if (FILE* f = std::fopen(next.c_str(), "r"))
+                {
+                    std::fclose(f);
+                    return next;
+                }
+                if (FILE* in = std::fopen("fracture.ini", "rb"))
+                {
+                    if (FILE* out = std::fopen(next.c_str(), "wb"))
+                    {
+                        char buf[4096];
+                        size_t got;
+                        while ((got = std::fread(buf, 1, sizeof(buf), in)) > 0)
+                            std::fwrite(buf, 1, got, out);
+                        std::fclose(out);
+                    }
+                    std::fclose(in);
+                }
+                return next;
+            }();
+            return path.c_str();
+        }
+#define kFile IniFile()
         // Mouse button bindings: left, right, middle, back (X1), forward (X2).
         constexpr const char* kMouseKeys[5] = { "mouse_left", "mouse_right", "mouse_middle", "mouse_back", "mouse_forward" };
         std::string s_mouseBind[5] = { "RT", "LT", "RTHUMB", "LB", "RB" };
