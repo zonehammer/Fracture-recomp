@@ -78,6 +78,8 @@ namespace fr::renderer_host
 #if GAME_FR
         // Fracture's button icons (matched by content, redrawn for the input device).
         fr::prompts::FrTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
+        // Jet Brody's armour colours (matched by content).
+        fr::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
 #endif
 #if GAME_WET
         // WET's in-world button prompts and Rubi's textures (matched by content).

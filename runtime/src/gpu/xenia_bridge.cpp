@@ -1097,6 +1097,23 @@ namespace
                     fr::options::SetCameraFov(pick);
             }
 #endif
+#if GAME_FR
+            {
+                static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink" };
+                int suit = fr::options::OutfitColour();
+                if (RowCombo("Suit colour", &suit, kColours, 8, "Recolours Jet's armour plates (the camo)."))
+                {
+                    fr::options::SetOutfitColour(suit);
+                    fr::renderer::RecheckTextures();
+                }
+                int accent = fr::options::HairColour();
+                if (RowCombo("Accent colour", &accent, kColours, 8, "Recolours the orange stripes on Jet's armour."))
+                {
+                    fr::options::SetHairColour(std::min(accent, 7));
+                    fr::renderer::RecheckTextures();
+                }
+            }
+#endif
             bool vsync = fr::options::Vsync();
             if (RowCheck("V-Sync", &vsync, "No tearing. Turn off for G-Sync / FreeSync. Takes effect at the next start."))
                 fr::options::SetVsync(vsync);

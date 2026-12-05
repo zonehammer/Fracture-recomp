@@ -2,6 +2,7 @@
 // recognised by a hash of its data when a draw first reads it (the GPU
 // emulation's texture hook); the original is kept, so a new colour (F1) is
 // applied from it, and Original puts it back.
+#include "game.h"
 #include "outfit.h"
 #include "log.h"
 #include "memory.h"
@@ -24,7 +25,15 @@ namespace fr::outfit
             uint32_t size;
             Pick pick;
             bool hair = false;
+            bool armour = false;   // Fracture: suit (camo) and accent (orange) colours
         };
+#if GAME_FR
+        // Jet Brody's armour (512x512 DXT1): khaki / brown camo plates, orange
+        // stripes, grey metal; the eyes of his face are on it too (kept).
+        const Target kTargets[] = {
+            { "armour", 0xe5af64c7a9a5897cull, 18, 131072, Pick::kCamo, false, true },
+        };
+#else
         const Target kTargets[] = {
             { "top", 0x7e3ef1552e320708ull, 18, 524288, Pick::kRed },        // with her skin and tattoos
             { "trousers", 0xe10a6dbb59e40b74ull, 20, 1048576, Pick::kAll },  // brown leather
@@ -32,6 +41,7 @@ namespace fr::outfit
             { "hair", 0xe8afa70779f8fdf7ull, 20, 131072, Pick::kAll, true },  // 256x512 copies
             { "hair", 0x2fdc366b00beac1aull, 20, 131072, Pick::kAll, true },
         };
+#endif
 
         struct Entry
         {
@@ -56,7 +66,16 @@ namespace fr::outfit
             // 8-in-16 byte order in memory.
             for (size_t i = 0; i + 1 < data.size(); i += 2)
                 std::swap(data[i], data[i + 1]);
-            RecolourDxt(data.data(), data.size(), t.format == 20, colour, t.pick, t.hair);
+            if (t.armour)
+            {
+                // colour = suit * 16 + accent.
+                if (colour >> 4)
+                    RecolourDxt(data.data(), data.size(), t.format == 20, colour >> 4, Pick::kCamo);
+                if (colour & 15)
+                    RecolourDxt(data.data(), data.size(), t.format == 20, colour & 15, Pick::kOrange);
+            }
+            else
+                RecolourDxt(data.data(), data.size(), t.format == 20, colour, t.pick, t.hair);
             for (size_t i = 0; i + 1 < data.size(); i += 2)
                 std::swap(data[i], data[i + 1]);
         }
@@ -89,7 +108,11 @@ namespace fr::outfit
             return;
         }
         uint64_t now = Hash(data, baseSize);
-        auto wanted = [](const Target* t) { return t->hair ? options::HairColour() : options::OutfitColour(); };
+        auto wanted = [](const Target* t) {
+            if (t->armour)
+                return options::OutfitColour() * 16 + options::HairColour();
+            return t->hair ? options::HairColour() : options::OutfitColour();
+        };
         int colour = 0;
         if (it != s_entries.end() && it->second.written == now)
         {
@@ -120,7 +143,7 @@ namespace fr::outfit
             it = s_entries.insert_or_assign(phys, std::move(e)).first;
             if (colour == 0)
             {
-                Log("Outfit: Rubi's %s at %08X (left as it is: Original)", target->what, phys);
+                Log("Outfit: %s at %08X (left as it is: Original)", target->what, phys);
                 return;
             }
         }
@@ -136,7 +159,11 @@ namespace fr::outfit
             Write(mipPhys, mipData, mips);
         e.written = Hash(data, baseSize);
         e.colour = colour;
-        Log("Outfit: Rubi's %s at %08X now %s", e.target->what, phys,
-            e.target->hair ? kHairNames[std::clamp(colour, 0, int(kHairCount) - 1)] : kNames[std::clamp(colour, 0, int(kCount) - 1)]);
+        if (e.target->armour)
+            Log("Outfit: %s at %08X now suit %s, accent %s", e.target->what, phys,
+                kNames[std::clamp(colour >> 4, 0, int(kCount) - 1)], kNames[std::clamp(colour & 15, 0, int(kCount) - 1)]);
+        else
+            Log("Outfit: %s at %08X now %s", e.target->what, phys,
+                e.target->hair ? kHairNames[std::clamp(colour, 0, int(kHairCount) - 1)] : kNames[std::clamp(colour, 0, int(kCount) - 1)]);
     }
 }

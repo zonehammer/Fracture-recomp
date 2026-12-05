@@ -121,7 +121,7 @@ namespace fr::outfit
     }
 
     // Which blocks to recolour.
-    enum class Pick { kNotSkin, kRed, kAll };
+    enum class Pick { kNotSkin, kRed, kAll, kCamo, kOrange };
 
     inline bool Picked(Pick pick, float r, float g, float b)
     {
@@ -134,6 +134,19 @@ namespace fr::outfit
             // Her top: a deep red (her skin is orange-pink, h about 20).
             Hsv c = ToHsv(r, g, b);
             return (c.h >= 335 || c.h <= 10) && c.s >= 0.4f;
+        }
+        case Pick::kCamo:
+        {
+            // Fracture, Jet Brody's armour: the khaki / brown camo plates -
+            // warm and muted, not the grey metal or the orange stripes.
+            Hsv c = ToHsv(r, g, b);
+            return c.h >= 18 && c.h <= 75 && c.s >= 0.14f && c.s < 0.58f && c.v >= 0.12f && !Skin(r, g, b);
+        }
+        case Pick::kOrange:
+        {
+            // ... and his orange stripes and details.
+            Hsv c = ToHsv(r, g, b);
+            return c.h >= 8 && c.h <= 42 && c.s >= 0.58f && c.v >= 0.3f;
         }
         default:
             return !Skin(r, g, b);
@@ -148,9 +161,27 @@ namespace fr::outfit
         float r0, g0, b0, r1, g1, b1;
         From565(c0, r0, g0, b0);
         From565(c1, r1, g1, b1);
-        if (!Picked(pick, (r0 + r1) / 2, (g0 + g1) / 2, (b0 + b1) / 2))
+        // Fracture's armour: each end colour on its own (a block that straddles
+        // camo and a stripe keeps the stripe - no blocky edges).
+        bool perEnd = pick == Pick::kCamo || pick == Pick::kOrange;
+        bool pick0 = true, pick1 = true;
+        if (perEnd)
+        {
+            pick0 = Picked(pick, r0, g0, b0);
+            pick1 = Picked(pick, r1, g1, b1);
+            if (!pick0 && !pick1)
+                return;
+        }
+        else if (!Picked(pick, (r0 + r1) / 2, (g0 + g1) / 2, (b0 + b1) / 2))
             return;
-        if (hair)
+        if (perEnd)
+        {
+            if (pick0)
+                Recolour(r0, g0, b0, Colour(to));
+            if (pick1)
+                Recolour(r1, g1, b1, Colour(to));
+        }
+        else if (hair)
         {
             RecolourHair(r0, g0, b0, to);
             RecolourHair(r1, g1, b1, to);
