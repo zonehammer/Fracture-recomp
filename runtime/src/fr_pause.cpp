@@ -303,6 +303,70 @@ PPC_FUNC(sub_8235C0F0)
 }
 #endif
 
+
+// ---- Who freed it? (the crash after the tutorial) ----
+// The heap detector logged no overlap, so the turret's memory was not handed
+// out twice while live: the turret was freed BEFORE the AI code deletes it
+// (use after free / double delete), and its page went to another heap. Every
+// operator delete (sub_82A6D2E0, pointer r3) is remembered with its guest call
+// chain; when the garbage turret is deleted, whoever freed it first is logged.
+#if GAME_FR
+#include <array>
+namespace
+{
+    struct FreeRec { uint32_t ptr; double t; uint32_t chain[8]; };
+    std::mutex s_freeLock;
+    std::array<FreeRec, 1 << 16> s_frees{};
+    size_t FreeSlot(uint32_t p) { return (p >> 3) * 2654435761u >> 16 & 0xFFFF; }
+    void GuestChain(PPCContext& ctx, uint32_t* out, int n)
+    {
+        out[0] = uint32_t(ctx.lr);
+        uint32_t sp = ctx.r1.u32;
+        for (int i = 1; i < n && sp; i++)
+        {
+            uint32_t up = fr::Ld32(sp);
+            if (up <= sp || up - sp > 0x10000)
+                break;
+            uint32_t lr = fr::Ld32(up - 8);
+            if (lr < 0x82000000 || lr >= 0x84000000)
+                break;
+            out[i] = lr;
+            sp = up;
+        }
+    }
+    void LogFreeOf(uint32_t obj, const char* what)
+    {
+        std::lock_guard lock(s_freeLock);
+        bool any = false;
+        for (uint32_t p : { obj, obj - 8, obj + 8 })
+        {
+            const FreeRec& r = s_frees[FreeSlot(p)];
+            if (r.ptr != p)
+                continue;
+            any = true;
+            fr::Log("%s %08X: operator delete(%08X) %.2f s ago, chain %08X %08X %08X %08X %08X %08X %08X %08X", what,
+                    obj, p, Now() - r.t, r.chain[0], r.chain[1], r.chain[2], r.chain[3], r.chain[4], r.chain[5],
+                    r.chain[6], r.chain[7]);
+        }
+        if (!any)
+            fr::Log("%s %08X: no earlier operator delete of it recorded", what, obj);
+    }
+}
+
+extern "C" void __imp__sub_82A6D2E0(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82A6D2E0)
+{
+    if (uint32_t p = ctx.r3.u32)
+    {
+        FreeRec r{ p, Now(), {} };
+        GuestChain(ctx, r.chain, 8);
+        std::lock_guard lock(s_freeLock);
+        s_frees[FreeSlot(p)] = r;
+    }
+    __imp__sub_82A6D2E0(ctx, base);
+}
+#endif
+
 // ---- Crash at the end of the tutorial ----
 // A turret's destructor (sub_82B3DC68, "PacTurret#97") passes its field +212 to
 // sub_82219C68, the refcounted-buffer release (count at +0, decrement, free at
@@ -345,7 +409,14 @@ PPC_FUNC(sub_82B3DE10)
     uint32_t buffer = obj ? fr::Ld32(obj + 212) : 0;
     static const bool on = [] { const char* v = std::getenv("FR_TURRET_WORKAROUND"); return v && *v == '1'; }();
     if (buffer >= 0x70000000u && !on)
+    {
         fr::Log("Turret object at 0x%08X is garbage (field +212 = 0x%08X) - memory was overwritten before this", obj, buffer);
+        uint32_t chain[8] = {};
+        GuestChain(ctx, chain, 8);
+        fr::Log("Turret object at 0x%08X deleted now from chain %08X %08X %08X %08X %08X %08X %08X %08X", obj, chain[0],
+                chain[1], chain[2], chain[3], chain[4], chain[5], chain[6], chain[7]);
+        LogFreeOf(obj, "Turret object at");
+    }
     if (on && buffer >= 0x70000000u && buffer < 0x7F000000u && buffer >= fr::g_mem.system.High())
     {
         static std::atomic<int> s_logged{ 0 };
@@ -418,6 +489,13 @@ PPC_FUNC(sub_82A6B200)
         std::lock_guard lock(s_heapLock);
         s_live.erase(ctx.r4.u32);
     }
+    if (uint32_t p = ctx.r4.u32)
+    {
+        FreeRec r{ p, Now(), {} };
+        GuestChain(ctx, r.chain, 8);
+        std::lock_guard lock(s_freeLock);
+        s_frees[FreeSlot(p)] = r;
+    }
     __imp__sub_82A6B200(ctx, base);
 }
 #endif
@@ -434,5 +512,43 @@ PPC_FUNC(sub_82A6ADE0)
         s_live.erase(s_live.lower_bound(page), s_live.lower_bound(page + 0x10000));
     }
     __imp__sub_82A6ADE0(ctx, base);
+}
+#endif
+
+// ---- Reticle diagnostics ----
+// ModelReticleComponent (type 0x83600A78): sub_82F309C8 activates it - finds
+// the reticle model's materials by name (names at +132, found materials at
+// +144..+148) and subscribes sub_82F30880, which recolours them by what's
+// under the reticle (enemy +64, ally +80, neutral +96, nothing +112; RGBA
+// floats). Logs whether the materials are found and the colours (alpha 0 =
+// invisible), and how often the recolour runs.
+#if GAME_FR
+extern "C" void __imp__sub_82F309C8(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82F309C8)
+{
+    uint32_t c = ctx.r3.u32;
+    __imp__sub_82F309C8(ctx, base);
+    static std::atomic<int> s_n{ 0 };
+    if (c && s_n.fetch_add(1) < 64)
+    {
+        uint32_t names = (fr::Ld32(c + 136) - fr::Ld32(c + 132)) / 28;
+        uint32_t found = (fr::Ld32(c + 148) - fr::Ld32(c + 144)) / 4;
+        fr::Log("Reticle: component %08X activated - %u material names, %u materials found on the model "
+                "(enemy %.2f %.2f %.2f a%.2f, ally a%.2f, neutral a%.2f, nothing %.2f %.2f %.2f a%.2f)",
+                c, names, found, LdF(c + 64), LdF(c + 68), LdF(c + 72), LdF(c + 76), LdF(c + 92), LdF(c + 108),
+                LdF(c + 112), LdF(c + 116), LdF(c + 120), LdF(c + 124));
+    }
+}
+
+extern "C" void __imp__sub_82F30880(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82F30880)
+{
+    uint32_t c = ctx.r3.u32, arg = ctx.r4.u32;
+    static std::atomic<int> s_n{ 0 };
+    static std::atomic<uint32_t> s_lastArg{ 0 };
+    if (s_lastArg.exchange(arg) != arg && s_n.fetch_add(1) < 200)
+        fr::Log("Reticle: recolour component %08X (target %08X, %u materials)", c, arg,
+                (fr::Ld32(c + 148) - fr::Ld32(c + 144)) / 4);
+    __imp__sub_82F30880(ctx, base);
 }
 #endif
