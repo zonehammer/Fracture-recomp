@@ -469,6 +469,10 @@ namespace
         xe::gpu::d3d12::fr_gamma = fr::options::Gamma();
         xe::gpu::d3d12::fr_saturation = fr::options::Saturation();
         xe::ui::d3d12::fr_fsr_input = fr::options::FsrInput();
+        {
+            static const uint32_t kTargets[3] = { 0, 1440, 2160 };
+            xe::ui::d3d12::fr_fsr_target_height = kTargets[fr::options::UpscaleTarget()];
+        }
 #endif
         if (!s_graphics)
             return;
@@ -1190,6 +1194,15 @@ namespace
                              "overlay. Put OptiScaler's files next to FractureRecomp.exe."))
                 {
                     fr::options::SetFsrInput(fsr);
+                    ApplyPostProcessing();
+                }
+                static const char* kTargetNames[] = { "Screen", "1440p", "2160p (4K)" };
+                int target = fr::options::UpscaleTarget();
+                if (RowCombo("Upscale to", &target, kTargetNames, 3,
+                             "With the OptiScaler hook: the size DLSS / FSR upscale the render to. Above your screen it "
+                             "is scaled back down (sharper, costs more)."))
+                {
+                    fr::options::SetUpscaleTarget(target);
                     ApplyPostProcessing();
                 }
             }
