@@ -137,16 +137,15 @@ namespace fr::outfit
         }
         case Pick::kCamo:
         {
-            // Fracture, Jet Brody's armour: the khaki / brown camo plates -
-            // warm and muted, not the grey metal or the orange stripes.
+            // Fracture, Jet Brody's armour: the red panels.
             Hsv c = ToHsv(r, g, b);
-            return c.h >= 18 && c.h <= 75 && c.s >= 0.14f && c.s < 0.58f && c.v >= 0.12f && !Skin(r, g, b);
+            return (c.h >= 340 || c.h <= 16) && c.s >= 0.35f && c.v >= 0.12f;
         }
         case Pick::kOrange:
         {
-            // ... and his orange stripes and details.
+            // ... and the dark grey plates (near-neutral, not the white markings).
             Hsv c = ToHsv(r, g, b);
-            return c.h >= 8 && c.h <= 42 && c.s >= 0.58f && c.v >= 0.3f;
+            return c.s < 0.22f && c.v >= 0.06f && c.v < 0.62f;
         }
         default:
             return !Skin(r, g, b);
@@ -163,7 +162,7 @@ namespace fr::outfit
         From565(c1, r1, g1, b1);
         // Fracture's armour: each end colour on its own (a block that straddles
         // camo and a stripe keeps the stripe - no blocky edges).
-        bool perEnd = pick == Pick::kCamo || pick == Pick::kOrange;
+        bool perEnd = pick == Pick::kCamo;   // Fracture's red panels
         bool pick0 = true, pick1 = true;
         if (perEnd)
         {
@@ -180,6 +179,19 @@ namespace fr::outfit
                 Recolour(r0, g0, b0, Colour(to));
             if (pick1)
                 Recolour(r1, g1, b1, Colour(to));
+        }
+        else if (pick == Pick::kOrange)
+        {
+            // Fracture's grey plates: a shade, not a colour (1 darker, 2 lighter).
+            auto shade = [&](float& r, float& g, float& b) {
+                float k = to == 1 ? 0.45f : 1.0f;
+                float add = to == 2 ? 0.28f : 0.0f;
+                r = std::min(1.0f, r * k + add * (1 - r));
+                g = std::min(1.0f, g * k + add * (1 - g));
+                b = std::min(1.0f, b * k + add * (1 - b));
+            };
+            shade(r0, g0, b0);
+            shade(r1, g1, b1);
         }
         else if (hair)
         {

@@ -237,9 +237,10 @@ namespace fr::options
             std::fprintf(f, "hair_colour = %d\n", s_hair.load());
 #endif
 #if GAME_FR
-            std::fprintf(f, "# suit_colour / accent_colour: Jet Brody's armour plates / orange stripes - 0 original, 1 red, 2 blue, 3 black, 4 white, 5 green, 6 purple, 7 pink\n");
+            std::fprintf(f, "# suit_colour: Jet Brody's red armour panels - 0 original, 1 red, 2 blue, 3 black, 4 white, 5 green, 6 purple, 7 pink\n");
             std::fprintf(f, "suit_colour = %d\n", s_outfit.load());
-            std::fprintf(f, "accent_colour = %d\n", s_hair.load());
+            std::fprintf(f, "# plate_shade: his grey armour plates - 0 original, 1 darker, 2 lighter\n");
+            std::fprintf(f, "plate_shade = %d\n", s_hair.load());
 #endif
             std::fprintf(f, "# skip_intro: 1 = straight to the title screen (no logo / legal movies at startup)\n");
             std::fprintf(f, "skip_intro = %d\n", s_skipIntro.load());
@@ -380,7 +381,7 @@ namespace fr::options
                 else if (!std::strcmp(key, "outfit_colour")) s_outfit = Clamp(value, 0, 7);
                 else if (!std::strcmp(key, "hair_colour")) s_hair = Clamp(value, 0, 8);
                 else if (!std::strcmp(key, "suit_colour")) s_outfit = Clamp(value, 0, 7);
-                else if (!std::strcmp(key, "accent_colour")) s_hair = Clamp(value, 0, 7);
+                else if (!std::strcmp(key, "plate_shade")) s_hair = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "music_volume")) s_musicVolume = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "music_shuffle")) s_musicShuffle = value != 0;
                 else if (!std::strcmp(key, "anisotropic_filtering")) s_aniso = value != 0;

@@ -28,11 +28,13 @@ namespace fr::outfit
             bool armour = false;   // Fracture: suit (camo) and accent (orange) colours
         };
 #if GAME_FR
-        // Jet Brody's armour (512x512 DXT1): khaki / brown camo plates, orange
-        // stripes, grey metal; the eyes of his face are on it too (kept).
+        // Jet Brody's armour (1024x1024 DXT1, loaded with his face): dark grey
+        // plates with red panels. (Not the camo armour with a helmet: that's
+        // the Atlantic Alliance soldiers'; Jet wears no helmet.)
         const Target kTargets[] = {
-            { "armour", 0xe5af64c7a9a5897cull, 18, 131072, Pick::kCamo, false, true },
+            { "Jet's armour", 0xd98a777967fd8881ull, 18, 524288, Pick::kCamo, false, true },
         };
+        const char* const kShades[] = { "Original", "Darker", "Lighter" };
 #else
         const Target kTargets[] = {
             { "top", 0x7e3ef1552e320708ull, 18, 524288, Pick::kRed },        // with her skin and tattoos
@@ -68,7 +70,7 @@ namespace fr::outfit
                 std::swap(data[i], data[i + 1]);
             if (t.armour)
             {
-                // colour = suit * 16 + accent.
+                // colour = panel colour * 16 + plate shade.
                 if (colour >> 4)
                     RecolourDxt(data.data(), data.size(), t.format == 20, colour >> 4, Pick::kCamo);
                 if (colour & 15)
@@ -160,8 +162,8 @@ namespace fr::outfit
         e.written = Hash(data, baseSize);
         e.colour = colour;
         if (e.target->armour)
-            Log("Outfit: %s at %08X now suit %s, accent %s", e.target->what, phys,
-                kNames[std::clamp(colour >> 4, 0, int(kCount) - 1)], kNames[std::clamp(colour & 15, 0, int(kCount) - 1)]);
+            Log("Outfit: %s at %08X now panels %s, plates %s", e.target->what, phys,
+                kNames[std::clamp(colour >> 4, 0, int(kCount) - 1)], kShades[std::clamp(colour & 15, 0, 2)]);
         else
             Log("Outfit: %s at %08X now %s", e.target->what, phys,
                 e.target->hair ? kHairNames[std::clamp(colour, 0, int(kHairCount) - 1)] : kNames[std::clamp(colour, 0, int(kCount) - 1)]);

@@ -1101,15 +1101,16 @@ namespace
             {
                 static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink" };
                 int suit = fr::options::OutfitColour();
-                if (RowCombo("Suit colour", &suit, kColours, 8, "Recolours Jet's armour plates (the camo)."))
+                if (RowCombo("Suit colour", &suit, kColours, 8, "Recolours the red panels on Jet's armour."))
                 {
                     fr::options::SetOutfitColour(suit);
                     fr::renderer::RecheckTextures();
                 }
-                int accent = fr::options::HairColour();
-                if (RowCombo("Accent colour", &accent, kColours, 8, "Recolours the orange stripes on Jet's armour."))
+                static const char* kShades[] = { "Original", "Darker", "Lighter" };
+                int shade = std::min(fr::options::HairColour(), 2);
+                if (RowCombo("Plate shade", &shade, kShades, 3, "Darkens or lightens the grey plates of Jet's armour."))
                 {
-                    fr::options::SetHairColour(std::min(accent, 7));
+                    fr::options::SetHairColour(shade);
                     fr::renderer::RecheckTextures();
                 }
             }
