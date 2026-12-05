@@ -99,6 +99,33 @@ namespace fr::outfit
         FromHsv(c, r, g, b);
     }
 
+    // Fracture: Jet's skin tone (skin_colour). Normal tones scale brightness and
+    // warmth; the alien ones take a new hue with the skin's shading kept.
+    enum SkinTone { kSkinOriginal, kSkinPale, kSkinTan, kSkinBrown, kSkinDark, kSkinGreen, kSkinBlue, kSkinGrey,
+                    kSkinPurple, kSkinRed, kSkinGold, kSkinCount };
+    inline const char* const kSkinNames[kSkinCount] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green",
+                                                        "Alien blue", "Alien grey", "Alien purple", "Alien red", "Gold" };
+
+    inline void RecolourSkin(float& r, float& g, float& b, int to)
+    {
+        Hsv c = ToHsv(r, g, b);
+        switch (to)
+        {
+        case kSkinPale: c.v = std::min(1.0f, c.v * 1.18f + 0.04f); c.s *= 0.62f; break;
+        case kSkinTan: c.h = 24; c.s = std::min(0.8f, c.s * 1.15f); c.v *= 0.86f; break;
+        case kSkinBrown: c.h = 22; c.s = std::min(0.8f, c.s * 1.2f); c.v *= 0.62f; break;
+        case kSkinDark: c.h = 18; c.s = std::min(0.75f, c.s * 1.1f); c.v *= 0.4f; break;
+        case kSkinGreen: c.h = 105; c.s = std::clamp(c.s * 1.1f, 0.3f, 0.7f); break;
+        case kSkinBlue: c.h = 205; c.s = std::clamp(c.s * 1.1f, 0.3f, 0.7f); break;
+        case kSkinGrey: c.h = 210; c.s *= 0.15f; c.v *= 0.9f; break;
+        case kSkinPurple: c.h = 275; c.s = std::clamp(c.s * 1.1f, 0.3f, 0.65f); break;
+        case kSkinRed: c.h = 356; c.s = std::clamp(c.s * 1.3f, 0.45f, 0.8f); c.v *= 0.9f; break;
+        case kSkinGold: c.h = 43; c.s = std::clamp(c.s * 1.4f, 0.5f, 0.85f); c.v = std::min(1.0f, c.v * 1.1f); break;
+        default: break;
+        }
+        FromHsv(c, r, g, b);
+    }
+
     // Her hair is near black (brightness up to about 0.25): a new colour is
     // the colour scaled by its brightness, lifted so the strands still show.
     enum Hair { kHairOriginal, kBlonde, kPlatinum, kRedHair, kPinkHair, kBlueHair, kPurpleHair, kGreenHair, kBrownHair, kHairCount };
@@ -121,7 +148,8 @@ namespace fr::outfit
     }
 
     // Which blocks to recolour.
-    enum class Pick { kNotSkin, kRed, kAll, kCamo, kOrange };
+    enum class Pick { kNotSkin, kRed, kAll, kCamo, kOrange, kSkin };
+
 
     inline bool Picked(Pick pick, float r, float g, float b)
     {
@@ -134,6 +162,12 @@ namespace fr::outfit
             // Her top: a deep red (her skin is orange-pink, h about 20).
             Hsv c = ToHsv(r, g, b);
             return (c.h >= 335 || c.h <= 10) && c.s >= 0.4f;
+        }
+        case Pick::kSkin:
+        {
+            // Skin: warm, from pale to deep (not the white teeth / eyes, not dark gear).
+            Hsv c = ToHsv(r, g, b);
+            return (c.h <= 40 || c.h >= 345) && c.s >= 0.16f && c.s <= 0.75f && c.v >= 0.14f;
         }
         case Pick::kCamo:
         {
@@ -162,7 +196,7 @@ namespace fr::outfit
         From565(c1, r1, g1, b1);
         // Fracture's armour: each end colour on its own (a block that straddles
         // camo and a stripe keeps the stripe - no blocky edges).
-        bool perEnd = pick == Pick::kCamo;   // Fracture's red panels
+        bool perEnd = pick == Pick::kCamo || pick == Pick::kSkin;   // Fracture's red panels / skin
         bool pick0 = true, pick1 = true;
         if (perEnd)
         {
@@ -173,12 +207,29 @@ namespace fr::outfit
         }
         else if (!Picked(pick, (r0 + r1) / 2, (g0 + g1) / 2, (b0 + b1) / 2))
             return;
-        if (perEnd)
+        if (perEnd && pick == Pick::kSkin)
         {
             if (pick0)
-                Recolour(r0, g0, b0, Colour(to));
+                RecolourSkin(r0, g0, b0, to);
             if (pick1)
-                Recolour(r1, g1, b1, Colour(to));
+                RecolourSkin(r1, g1, b1, to);
+        }
+        else if (perEnd)
+        {
+            // Fracture's suit colour 8 = Fire: deep red in the shadows, through
+            // orange, to yellow where the panels are brightest.
+            auto fire = [](float& r, float& g, float& b) {
+                Hsv c = ToHsv(r, g, b);
+                float t = std::clamp((c.v - 0.15f) / 0.55f, 0.0f, 1.0f);
+                c.h = 2 + 48 * t * t;
+                c.s = std::clamp(0.95f - 0.25f * t, 0.0f, 1.0f);
+                c.v = std::min(1.0f, 0.25f + c.v * 1.25f);
+                FromHsv(c, r, g, b);
+            };
+            if (pick0)
+                to == kCount ? fire(r0, g0, b0) : Recolour(r0, g0, b0, Colour(to));
+            if (pick1)
+                to == kCount ? fire(r1, g1, b1) : Recolour(r1, g1, b1, Colour(to));
         }
         else if (pick == Pick::kOrange)
         {

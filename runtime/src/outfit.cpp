@@ -25,7 +25,8 @@ namespace fr::outfit
             uint32_t size;
             Pick pick;
             bool hair = false;
-            bool armour = false;   // Fracture: suit (camo) and accent (orange) colours
+            bool armour = false;   // Fracture: panel colour and plate shade
+            bool skin = false;     // Fracture: Jet's skin tone
         };
 #if GAME_FR
         // Jet Brody's armour (1024x1024 DXT1, loaded with his face): dark grey
@@ -33,6 +34,7 @@ namespace fr::outfit
         // the Atlantic Alliance soldiers'; Jet wears no helmet.)
         const Target kTargets[] = {
             { "Jet's armour", 0xd98a777967fd8881ull, 18, 524288, Pick::kCamo, false, true },
+            { "Jet's face", 0xc6536bafc5af39fbull, 18, 131072, Pick::kSkin, false, false, true },
         };
         const char* const kShades[] = { "Original", "Darker", "Lighter" };
 #else
@@ -68,7 +70,9 @@ namespace fr::outfit
             // 8-in-16 byte order in memory.
             for (size_t i = 0; i + 1 < data.size(); i += 2)
                 std::swap(data[i], data[i + 1]);
-            if (t.armour)
+            if (t.skin)
+                RecolourDxt(data.data(), data.size(), t.format == 20, colour, Pick::kSkin);
+            else if (t.armour)
             {
                 // colour = panel colour * 16 + plate shade.
                 if (colour >> 4)
@@ -111,6 +115,8 @@ namespace fr::outfit
         }
         uint64_t now = Hash(data, baseSize);
         auto wanted = [](const Target* t) {
+            if (t->skin)
+                return options::SkinColour();
             if (t->armour)
                 return options::OutfitColour() * 16 + options::HairColour();
             return t->hair ? options::HairColour() : options::OutfitColour();
@@ -161,9 +167,12 @@ namespace fr::outfit
             Write(mipPhys, mipData, mips);
         e.written = Hash(data, baseSize);
         e.colour = colour;
-        if (e.target->armour)
+        if (e.target->skin)
+            Log("Outfit: %s at %08X now %s", e.target->what, phys, kSkinNames[std::clamp(colour, 0, int(kSkinCount) - 1)]);
+        else if (e.target->armour)
             Log("Outfit: %s at %08X now panels %s, plates %s", e.target->what, phys,
-                kNames[std::clamp(colour >> 4, 0, int(kCount) - 1)], kShades[std::clamp(colour & 15, 0, 2)]);
+                (colour >> 4) == kCount ? "Fire" : kNames[std::clamp(colour >> 4, 0, int(kCount) - 1)],
+                kShades[std::clamp(colour & 15, 0, 2)]);
         else
             Log("Outfit: %s at %08X now %s", e.target->what, phys,
                 e.target->hair ? kHairNames[std::clamp(colour, 0, int(kHairCount) - 1)] : kNames[std::clamp(colour, 0, int(kCount) - 1)]);

@@ -31,7 +31,7 @@ namespace fr::options
         std::atomic<bool> s_inCutscene{ false };
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
-        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 };
+        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 };
         // fracture.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
         // launcher settings "not saving"). An older copy in the current folder
@@ -237,10 +237,12 @@ namespace fr::options
             std::fprintf(f, "hair_colour = %d\n", s_hair.load());
 #endif
 #if GAME_FR
-            std::fprintf(f, "# suit_colour: Jet Brody's red armour panels - 0 original, 1 red, 2 blue, 3 black, 4 white, 5 green, 6 purple, 7 pink\n");
+            std::fprintf(f, "# suit_colour: Jet Brody's red armour panels - 0 original, 1 red, 2 blue, 3 black, 4 white, 5 green, 6 purple, 7 pink, 8 fire\n");
             std::fprintf(f, "suit_colour = %d\n", s_outfit.load());
             std::fprintf(f, "# plate_shade: his grey armour plates - 0 original, 1 darker, 2 lighter\n");
             std::fprintf(f, "plate_shade = %d\n", s_hair.load());
+            std::fprintf(f, "# skin_colour: Jet's skin - 0 original, 1 pale, 2 tan, 3 brown, 4 dark, 5 alien green, 6 alien blue, 7 alien grey, 8 alien purple, 9 alien red, 10 gold\n");
+            std::fprintf(f, "skin_colour = %d\n", s_skin.load());
 #endif
             std::fprintf(f, "# skip_intro: 1 = straight to the title screen (no logo / legal movies at startup)\n");
             std::fprintf(f, "skip_intro = %d\n", s_skipIntro.load());
@@ -380,7 +382,8 @@ namespace fr::options
                 else if (!std::strcmp(key, "music_mode")) s_musicMode = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "outfit_colour")) s_outfit = Clamp(value, 0, 7);
                 else if (!std::strcmp(key, "hair_colour")) s_hair = Clamp(value, 0, 8);
-                else if (!std::strcmp(key, "suit_colour")) s_outfit = Clamp(value, 0, 7);
+                else if (!std::strcmp(key, "suit_colour")) s_outfit = Clamp(value, 0, 8);
+                else if (!std::strcmp(key, "skin_colour")) s_skin = Clamp(value, 0, 10);
                 else if (!std::strcmp(key, "plate_shade")) s_hair = Clamp(value, 0, 2);
                 else if (!std::strcmp(key, "music_volume")) s_musicVolume = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "music_shuffle")) s_musicShuffle = value != 0;
@@ -549,7 +552,9 @@ namespace fr::options
     }
     void SetSkipIntro(bool v) { s_skipIntro = v; Save(); }
     int OutfitColour() { return s_outfit.load(std::memory_order_relaxed); }
-    void SetOutfitColour(int v) { s_outfit = Clamp(v, 0, 7); Save(); }
+    void SetOutfitColour(int v) { s_outfit = Clamp(v, 0, GAME_FR ? 8 : 7); Save(); }
+    int SkinColour() { return s_skin.load(std::memory_order_relaxed); }
+    void SetSkinColour(int v) { s_skin = Clamp(v, 0, 10); Save(); }
     int HairColour() { return s_hair.load(std::memory_order_relaxed); }
     void SetHairColour(int v) { s_hair = Clamp(v, 0, 8); Save(); }
     int MusicMode() { return s_musicMode.load(std::memory_order_relaxed); }

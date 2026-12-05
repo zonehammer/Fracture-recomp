@@ -91,6 +91,8 @@ namespace fr::options
     int OutfitColour();
     void SetOutfitColour(int v);
     // Rubi's hair colour (outfit.h): 0 original, 1 blonde, 2 platinum, 3 red, 4 pink, 5 blue, 6 purple, 7 green, 8 brown.
+    int SkinColour();          // Fracture: Jet's skin tone (outfit.h kSkinNames)
+    void SetSkinColour(int v);
     int HairColour();
     void SetHairColour(int v);
     // Your own music (music.cpp): mode 0 off, 1 following the game's music, 2 always.

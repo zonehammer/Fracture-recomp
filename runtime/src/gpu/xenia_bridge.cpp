@@ -1099,9 +1099,9 @@ namespace
 #endif
 #if GAME_FR
             {
-                static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink" };
+                static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink", "Fire" };
                 int suit = fr::options::OutfitColour();
-                if (RowCombo("Suit colour", &suit, kColours, 8, "Recolours the red panels on Jet's armour."))
+                if (RowCombo("Suit colour", &suit, kColours, 9, "Recolours the red panels on Jet's armour."))
                 {
                     fr::options::SetOutfitColour(suit);
                     fr::renderer::RecheckTextures();
@@ -1111,6 +1111,14 @@ namespace
                 if (RowCombo("Plate shade", &shade, kShades, 3, "Darkens or lightens the grey plates of Jet's armour."))
                 {
                     fr::options::SetHairColour(shade);
+                    fr::renderer::RecheckTextures();
+                }
+                static const char* kSkin[] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green", "Alien blue",
+                                               "Alien grey", "Alien purple", "Alien red", "Gold" };
+                int skin = fr::options::SkinColour();
+                if (RowCombo("Skin colour", &skin, kSkin, 11, "Jet's skin tone (face and head)."))
+                {
+                    fr::options::SetSkinColour(skin);
                     fr::renderer::RecheckTextures();
                 }
             }
