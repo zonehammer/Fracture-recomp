@@ -117,7 +117,7 @@ namespace
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kBrightnessValue, kContrast, kContrastValue, kGamma, kGammaValue, kSaturation, kSaturationValue, kFov, kFovValue, kAsyncShaders, kShaderPreload, kLanguage,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements,
+        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + fr::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -138,7 +138,7 @@ namespace
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
     int s_bannerHeight = 0;
-    constexpr int kWindowHeight = 560;   // logical pixels of controls below the banner
+    constexpr int kWindowHeight = 624;   // logical pixels of controls below the banner
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id)
     {
@@ -567,6 +567,9 @@ namespace
             int pick = Selected(kLanguage);
             s_ini.Set("language", kLanguageIds[pick >= 0 && pick < 6 ? pick : 0]);
         }
+        s_ini.Set("suit_colour", std::max(0, Selected(kSuit)));
+        s_ini.Set("plate_shade", std::max(0, Selected(kPlates)));
+        s_ini.Set("skin_colour", std::max(0, Selected(kSkin)));
         s_ini.SetString("monitor", ChosenMonitor(Selected(kMonitor)));
         if (!s_ini.Save(s_iniPath))
             MessageBoxW(s_window, L"Could not save fracture.ini.", L"Fracture Launcher", MB_ICONERROR);
@@ -1480,16 +1483,28 @@ namespace
         Label(L"Colour", 362, 404, 56);
         Slider(kSaturation, kSaturationValue, 420, 402, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
 
-        // Help
-        Group(L"Help", 10, 434, 670, 76);
-        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 454, 150, 26, kCheckUpdates);
-        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 454, 150, 26, kReportBug);
-        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 454, 150, 26, kPadTest);
-        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 454, 150, 26, kAchievements);
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 486, 640, 18, kUpdateText));
+        // Character (Jet's look, as the F1 menu's Character tab)
+        Group(L"Character", 10, 434, 670, 56);
+        Label(L"Suit", 22, 454, 40);
+        Combo(kSuit, 62, 452, 134, { L"Original", L"Red", L"Blue", L"Black", L"White", L"Green", L"Purple", L"Pink", L"Fire" },
+              clampIni("suit_colour", 0, 0, 8));
+        Label(L"Plates", 214, 454, 48);
+        Combo(kPlates, 264, 452, 116, { L"Original", L"Darker", L"Lighter" }, clampIni("plate_shade", 0, 0, 2));
+        Label(L"Skin", 398, 454, 40);
+        Combo(kSkin, 438, 452, 228, { L"Original", L"Pale", L"Tan", L"Brown", L"Dark", L"Alien green", L"Alien blue",
+                                     L"Alien grey", L"Alien purple", L"Alien red", L"Gold", L"Inferno" },
+              clampIni("skin_colour", 0, 0, 11));
 
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 524, 540, 18, kStatus));
-        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 516, 110, 36, kPlay));
+        // Help
+        Group(L"Help", 10, 498, 670, 76);
+        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 518, 150, 26, kCheckUpdates);
+        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 518, 150, 26, kReportBug);
+        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 518, 150, 26, kPadTest);
+        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 518, 150, 26, kAchievements);
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 550, 640, 18, kUpdateText));
+
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 588, 540, 18, kStatus));
+        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 580, 110, 36, kPlay));
         UpdateStatus();
     }
 
