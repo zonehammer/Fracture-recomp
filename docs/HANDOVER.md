@@ -22,8 +22,6 @@ Naming: FR / Fracture everywhere (`FR_*` switches, `fracture.log`, `fracture.ini
 - Extracted disc: `G:\Fracture Recomp\extracted` (132 files, 3.9 GB, verified against the
   disc's file table).
 - Repo: `G:\Fracture Recomp\fracture-recomp`.
-- `G:\Fracture Recomp\_staging`: the two packs over the 400 MB bridge limit, split for
-  staging to the cloud container. Safe to delete.
 
 Build and run (first time):
 
@@ -76,7 +74,17 @@ a new game starts. Problems seen:
   TITLE_SPECIFIC1 settings and never completed the request. Fixed; written settings
   are kept in game\hdd\profile_settings.bin and returned by later reads (type from
   the setting id when the title leaves it 0, as Fracture does for its 1000-byte blob).
-- **3-5 small green boxes flashing on the intro videos** (Bink). Not looked at yet.
+- **Recompiler fallthrough: fixed** (patches/xenonrecomp-fr.patch). XenonRecomp splits
+  some functions at a branch or call; on hardware the code runs on into the next
+  function, ours returned instead (117 functions, the recompiler log prints "Function at X
+  falls through into Y"). Now a tail call into the next function. This fixed the missing
+  weapon reticle, the green boxes on the intro videos and the crash at the end of the
+  tutorial (a PacTurret cast returned the wrong base and the turret was deleted while in
+  use). Check this first on any new recomp before chasing odd bugs. The heap, turret and
+  reticle diagnostics written while hunting it have been removed.
+- **Black screen after death: fixed** (fr_pause.cpp). The game never started the fade-in
+  after respawning; a fade-out left finished for 2 s fades back in
+  (FR_FADE_LIFT_SECONDS, 0 = off).
 
 Headless now reaches the menus and the intro of a new game: the XMA stand-in never wrote
 to an output ring exactly one frame long (FMOD's streams), so FMOD spun on its kicks
@@ -102,7 +110,8 @@ full release notes with every release.
 ## 6. Working headless (cloud container)
 
 - Game data: `/root/fr-work/extracted` (`game/extracted` symlinks to it). Stage from
-  `G:\Fracture Recomp\extracted` plus the split packs in `_staging`, then join them.
+  `G:\Fracture Recomp\extracted`; the two packs over the 400 MB bridge limit have to be
+  split for staging and joined again in the container.
 - Generated code: `/root/fr-work/gen/ppc` (`generated/ppc` symlinks to it); recompile into
   a side folder and copy only changed files so ninja stays incremental.
 - `cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang

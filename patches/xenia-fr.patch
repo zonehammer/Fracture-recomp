@@ -4950,7 +4950,7 @@ index 0ec70a7d1..4fd97cce4 100644
        return true;
      }
    }
-@@ -2070,8 +2451,133 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2070,8 +2451,96 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
    }
    if (!primitive_processing_result.host_draw_vertex_count) {
      // Nothing to draw.
@@ -4970,43 +4970,6 @@ index 0ec70a7d1..4fd97cce4 100644
 +    }
 +    if (fr_key == fr_skip_shader.load(std::memory_order_relaxed)) {
 +      return true;
-+    }
-+  }
-+  // Fracture's weapon reticle (the 128x128 quad at the screen centre): its
-+  // pixel shaders take a tint in c256, which the game never sets in the
-+  // recomp - another draw's numbers are left there (179.8, 0.004, 232.5,
-+  // 0.004: alpha 0.004 = invisible). Such a tint is replaced with opaque
-+  // white. FR_RETICLE_TINT=0 turns it off.
-+  if (pixel_shader) {
-+    static const bool fr_tint_fix = [] {
-+      const char* v = std::getenv("FR_RETICLE_TINT");
-+      return !v || *v != '0';
-+    }();
-+    uint64_t fr_ps = pixel_shader->ucode_data_hash();
-+    if (fr_tint_fix &&
-+        (fr_ps == 0xC1313A2F054EB4CAull || fr_ps == 0x48418DE6226A58E6ull ||
-+         fr_ps == 0x675A599B6100444Aull || fr_ps == 0xBFBC743DC37CC595ull)) {
-+      float fr_c[4];
-+      std::memcpy(fr_c, &regs.values[XE_GPU_REG_SHADER_CONSTANT_256_X],
-+                  sizeof(fr_c));
-+      if (!(fr_c[0] >= 0.0f && fr_c[0] <= 1.0f) ||
-+          !(fr_c[3] > 0.05f && fr_c[3] <= 1.0f)) {
-+        static std::atomic<int> fr_logged{0};
-+        if (fr_logged.fetch_add(1) < 8) {
-+          const auto& fr_map = pixel_shader->constant_register_map();
-+          XELOGW(
-+              "Fracture: reticle tint fixed for PS {:016X} (c256 was {} {} {} "
-+              "{}; shader reads c0: {})",
-+              fr_ps, fr_c[0], fr_c[1], fr_c[2], fr_c[3],
-+              (fr_map.float_bitmap[0] & 1) ? "yes" : "no");
-+        }
-+        const float fr_one = 1.0f;
-+        uint32_t fr_bits;
-+        std::memcpy(&fr_bits, &fr_one, sizeof(fr_bits));
-+        for (uint32_t i = 0; i < 4; ++i)
-+          WriteRegister(XE_GPU_REG_SHADER_CONSTANT_256_X + i, fr_bits);
-+        cbuffer_binding_float_pixel_.up_to_date = false;
-+      }
 +    }
 +  }
 +  if (fr_draw_trace_frames > 0)
@@ -5084,7 +5047,7 @@ index 0ec70a7d1..4fd97cce4 100644
  
    reg::RB_DEPTHCONTROL normalized_depth_control =
        draw_util::GetNormalizedDepthControl(regs);
-@@ -2104,6 +2610,41 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2104,6 +2573,41 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
                                      normalized_color_mask, *vertex_shader)) {
      return false;
    }
@@ -5126,7 +5089,7 @@ index 0ec70a7d1..4fd97cce4 100644
  
    // Create the pipeline (for this, need the actually used render target formats
    // from the render target cache), translating the shaders - doing this now to
-@@ -2169,6 +2710,13 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2169,6 +2673,13 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
            render_target_cache_->depth_float24_convert_in_pixel_shader(),
        host_render_targets_used, pixel_shader && pixel_shader->writes_depth(),
        viewport_info);
@@ -5140,7 +5103,7 @@ index 0ec70a7d1..4fd97cce4 100644
    draw_util::Scissor scissor;
    draw_util::GetScissor(regs, scissor);
    scissor.offset[0] *= draw_resolution_scale_x;
-@@ -2467,6 +3015,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
+@@ -2467,6 +2978,11 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type,
      }
    }
  
@@ -5152,7 +5115,7 @@ index 0ec70a7d1..4fd97cce4 100644
    return true;
  }
  
-@@ -2500,10 +3053,101 @@ bool D3D12CommandProcessor::IssueCopy() {
+@@ -2500,10 +3016,101 @@ bool D3D12CommandProcessor::IssueCopy() {
      return false;
    }
    uint32_t written_address, written_length;
@@ -5254,7 +5217,7 @@ index 0ec70a7d1..4fd97cce4 100644
    if (cvars::d3d12_readback_resolve &&
        !texture_cache_->IsDrawResolutionScaled() && written_length) {
      // Read the resolved data on the CPU.
-@@ -2663,6 +3307,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2663,6 +3270,21 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
        }
        frame_completed_ = frame;
      }
@@ -5276,7 +5239,7 @@ index 0ec70a7d1..4fd97cce4 100644
    }
  
    if (!submission_open_) {
-@@ -2672,6 +3331,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -2672,6 +3294,12 @@ bool D3D12CommandProcessor::BeginSubmission(bool is_guest_command) {
      // end of the submission (when async pipeline creation requests are
      // fulfilled).
      deferred_command_list_.Reset();
@@ -5289,7 +5252,7 @@ index 0ec70a7d1..4fd97cce4 100644
  
      // Reset cached state of the command list.
      ff_viewport_update_needed_ = true;
-@@ -2790,6 +3455,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2790,6 +3418,24 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
      // destroyed between frames.
      SubmitBarriers();
  
@@ -5314,7 +5277,7 @@ index 0ec70a7d1..4fd97cce4 100644
      // TODO(Triang3l): Error checking.
  
      ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
-@@ -2840,6 +3523,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2840,6 +3486,25 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
        pix_capturing_ = false;
      }
      frame_open_ = false;
@@ -5340,7 +5303,7 @@ index 0ec70a7d1..4fd97cce4 100644
      // Submission already closed now, so minus 1.
      closed_frame_submissions_[(frame_current_++) % kQueueFrames] =
          GetCurrentSubmission() - 1;
-@@ -2882,6 +3584,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
+@@ -2882,6 +3547,145 @@ bool D3D12CommandProcessor::EndSubmission(bool is_swap) {
    return true;
  }
  
@@ -5486,7 +5449,7 @@ index 0ec70a7d1..4fd97cce4 100644
  bool D3D12CommandProcessor::CanEndSubmissionImmediately() const {
    return !submission_open_ || !pipeline_cache_->IsCreatingPipelines();
  }
-@@ -4311,6 +5152,175 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
+@@ -4311,6 +5115,175 @@ bool D3D12CommandProcessor::UpdateBindings(const D3D12Shader* vertex_shader,
    return true;
  }
  
@@ -5662,7 +5625,7 @@ index 0ec70a7d1..4fd97cce4 100644
  ID3D12Resource* D3D12CommandProcessor::RequestReadbackBuffer(uint32_t size) {
    if (size == 0) {
      return nullptr;
-@@ -4359,6 +5369,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
+@@ -4359,6 +5332,615 @@ void D3D12CommandProcessor::WriteGammaRampSRV(
    device->CreateShaderResourceView(gamma_ramp_buffer_.Get(), &desc, handle);
  }
  
