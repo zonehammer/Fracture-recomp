@@ -379,6 +379,45 @@ namespace
     // ---- Settings overlay (F1) and FPS counter, drawn with Xenia's Dear ImGui ----
     std::unique_ptr<xe::ui::ImmediateDrawer> s_immediateDrawer;
     std::unique_ptr<xe::ui::ImGuiDrawer> s_imgui;
+
+    // The settings overlay's fonts: a real UI font rasterised large (Xenia's
+    // own is a 10 px bitmap font, blurry when scaled up), regular + bold.
+    constexpr float kOverlayFontPx = 32.0f;
+    ImFont* s_fontRegular = nullptr;
+    ImFont* s_fontBold = nullptr;
+    void LoadOverlayFonts(ImGuiIO& io)
+    {
+        static const char* kRegular[] = {
+            "C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf", "C:\\Windows\\Fonts\\tahoma.ttf",
+            "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        };
+        static const char* kBold[] = {
+            "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf", "C:\\Windows\\Fonts\\tahomabd.ttf",
+            "/usr/share/fonts/google-noto/NotoSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        };
+        static const ImWchar kRanges[] = { 0x0020, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0 };
+        auto load = [&](const char* const* list, size_t n) -> ImFont* {
+            for (size_t i = 0; i < n; i++)
+                if (std::filesystem::exists(list[i]))
+                {
+                    ImFontConfig cfg;
+                    cfg.OversampleH = 2;
+                    cfg.OversampleV = 1;
+                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(list[i], kOverlayFontPx, &cfg, kRanges))
+                        return f;
+                }
+            return nullptr;
+        };
+        s_fontRegular = load(kRegular, sizeof(kRegular) / sizeof(kRegular[0]));
+        s_fontBold = load(kBold, sizeof(kBold) / sizeof(kBold[0]));
+        if (!s_fontBold)
+            s_fontBold = s_fontRegular;
+        fr::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
+    }
     std::atomic<bool> s_overlayOpen{ false };
     std::atomic<float> s_quitHold{ -1.0f };   // pause menu quit hint (SetQuitHold)
     class OverlayDialog;
@@ -455,7 +494,11 @@ namespace
         {
             // Readable at any window size (Xenia's font is 10 px).
             float scale = std::max(1.5f, io.DisplaySize.y / 540.0f);
-            io.FontGlobalScale = scale;
+            // Text the size Xenia's 10 px font had at this scale (a touch larger
+            // for the UI font's shorter letters).
+            io.FontGlobalScale = s_fontRegular ? scale * 11.0f / kOverlayFontPx : scale;
+            if (s_fontRegular)
+                io.FontDefault = s_fontRegular;
 
             UpdateFps();
             if (fr::options::ShowFps())
@@ -466,7 +509,7 @@ namespace
                              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
                                  ImGuiWindowFlags_NoNav);
-                ImGui::TextColored(ImVec4(0.92f, 0.22f, 0.22f, 1.0f), "%.0f FPS", fps_);   // Fracture red
+                ImGui::TextColored(ImVec4(1.0f, 0.47f, 0.1f, 1.0f), "%.0f FPS", fps_);   // lava, as the launcher
                 ImGui::End();
             }
 
@@ -523,8 +566,8 @@ namespace
             float alpha = float(std::min({ t / 0.3, (kPopupSeconds - t) / 0.5, 1.0 }));
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8 * scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * scale);   // a red edge (Fracture)
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.78f, 0.16f, 0.17f, 0.9f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * scale);   // a lava edge (as the launcher)
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 0.42f, 0.07f, 0.9f));
             ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 24 * scale), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
             ImGui::SetNextWindowBgAlpha(0.85f);
             ImGui::Begin("##achievement", nullptr,
@@ -818,15 +861,17 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
             ImVec4* c = st.Colors;
-            const ImVec4 bg(0.075f, 0.08f, 0.095f, 0.97f), panel(0.13f, 0.14f, 0.16f, 1.0f),
-                panelHi(0.19f, 0.2f, 0.23f, 1.0f), accent(0.78f, 0.16f, 0.17f, 1.0f), accentHi(0.9f, 0.24f, 0.24f, 1.0f),
-                text(0.92f, 0.92f, 0.93f, 1.0f), dim(0.56f, 0.58f, 0.62f, 1.0f);
+            // The launcher's palette (launcher/theme.h): warm charcoal stone and lava.
+            auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
+            const ImVec4 bg = rgb(20, 18, 17, 0.97f), panel = rgb(38, 34, 31), panelHi = rgb(54, 46, 41),
+                         accent = rgb(232, 88, 12), accentHi = rgb(255, 150, 52), text = rgb(234, 226, 218),
+                         dim = rgb(156, 144, 132);
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = ImVec4(0.1f, 0.105f, 0.12f, 0.98f);
-            c[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.08f);
+            c[ImGuiCol_PopupBg] = rgb(28, 25, 23, 0.98f);
+            c[ImGuiCol_Border] = rgb(66, 56, 50, 0.9f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
             c[ImGuiCol_FrameBgActive] = panelHi;
@@ -842,7 +887,7 @@ namespace
             c[ImGuiCol_Header] = panel;
             c[ImGuiCol_HeaderHovered] = panelHi;
             c[ImGuiCol_HeaderActive] = accent;
-            c[ImGuiCol_Separator] = ImVec4(1, 1, 1, 0.08f);
+            c[ImGuiCol_Separator] = rgb(66, 56, 50);
             c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
             c[ImGuiCol_TabHovered] = panelHi;
             c[ImGuiCol_TabActive] = accent;
@@ -914,9 +959,45 @@ namespace
             ImGui::TableNextColumn();
             ImGui::TableNextColumn();
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(ImVec4(0.95f, 0.38f, 0.36f, 1.0f), "%s", text);
+            ImGui::TextColored(ImVec4(1.0f, 0.66f, 0.3f, 1.0f), "%s", text);   // amber (launcher lava, lighter)
             ImGui::PopTextWrapPos();
         }
+
+#if GAME_FR
+        // Jet's look (outfit.cpp): his armour's panels and plates, his skin.
+        void TabCharacter()
+        {
+            ImGui::TextDisabled("Jet Brody's look - changes straight away.");
+            ImGui::Spacing();
+            if (!BeginRows("character"))
+                return;
+            {
+                static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink", "Fire" };
+                int suit = fr::options::OutfitColour();
+                if (RowCombo("Suit colour", &suit, kColours, 9, "Recolours the red panels on Jet's armour."))
+                {
+                    fr::options::SetOutfitColour(suit);
+                    fr::renderer::RecheckTextures();
+                }
+                static const char* kShades[] = { "Original", "Darker", "Lighter" };
+                int shade = std::min(fr::options::HairColour(), 2);
+                if (RowCombo("Plate shade", &shade, kShades, 3, "Darkens or lightens the grey plates of Jet's armour."))
+                {
+                    fr::options::SetHairColour(shade);
+                    fr::renderer::RecheckTextures();
+                }
+                static const char* kSkin[] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green", "Alien blue",
+                                               "Alien grey", "Alien purple", "Alien red", "Gold", "Inferno" };
+                int skin = fr::options::SkinColour();
+                if (RowCombo("Skin colour", &skin, kSkin, 12, "Jet's skin tone (face and head). Inferno: charred, glowing like embers - pairs with the Fire suit."))
+                {
+                    fr::options::SetSkinColour(skin);
+                    fr::renderer::RecheckTextures();
+                }
+            }
+            ImGui::EndTable();
+        }
+#endif
 
         void TabGeneral()
         {
@@ -1097,32 +1178,7 @@ namespace
                     fr::options::SetCameraFov(pick);
             }
 #endif
-#if GAME_FR
-            {
-                static const char* kColours[] = { "Original", "Red", "Blue", "Black", "White", "Green", "Purple", "Pink", "Fire" };
-                int suit = fr::options::OutfitColour();
-                if (RowCombo("Suit colour", &suit, kColours, 9, "Recolours the red panels on Jet's armour."))
-                {
-                    fr::options::SetOutfitColour(suit);
-                    fr::renderer::RecheckTextures();
-                }
-                static const char* kShades[] = { "Original", "Darker", "Lighter" };
-                int shade = std::min(fr::options::HairColour(), 2);
-                if (RowCombo("Plate shade", &shade, kShades, 3, "Darkens or lightens the grey plates of Jet's armour."))
-                {
-                    fr::options::SetHairColour(shade);
-                    fr::renderer::RecheckTextures();
-                }
-                static const char* kSkin[] = { "Original", "Pale", "Tan", "Brown", "Dark", "Alien green", "Alien blue",
-                                               "Alien grey", "Alien purple", "Alien red", "Gold", "Inferno" };
-                int skin = fr::options::SkinColour();
-                if (RowCombo("Skin colour", &skin, kSkin, 12, "Jet's skin tone (face and head). Inferno: charred, glowing like embers - pairs with the Fire suit."))
-                {
-                    fr::options::SetSkinColour(skin);
-                    fr::renderer::RecheckTextures();
-                }
-            }
-#endif
+
             bool vsync = fr::options::Vsync();
             if (RowCheck("V-Sync", &vsync, "No tearing. Turn off for G-Sync / FreeSync. Takes effect at the next start."))
                 fr::options::SetVsync(vsync);
@@ -1413,17 +1469,46 @@ namespace
             float width = std::min(em * 44, io.DisplaySize.x * 0.95f);
             ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, io.DisplaySize.y * 0.9f));
             bool open = true;
-            if (!ImGui::Begin("Fracture Recompiled " FR_VERSION "###settings", &open,
-                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+            if (!ImGui::Begin("Fracture Recompiled###settings", &open,
+                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar))
             {
                 ImGui::End();
                 return;
+            }
+            {
+                // Header: the title in bold lava, the version beside it, a close
+                // button, and a lava rule under it (as the launcher's banner edge).
+                ImGui::PushFont(s_fontBold ? s_fontBold : ImGui::GetFont());
+                ImGui::SetWindowFontScale(1.3f);
+                ImGui::TextColored(ImVec4(1.0f, 0.47f, 0.1f, 1.0f), "FRACTURE");
+                ImGui::SameLine(0, em * 0.4f);
+                ImGui::TextColored(ImVec4(0.92f, 0.89f, 0.85f, 1.0f), "RECOMPILED");
+                ImGui::SetWindowFontScale(1.0f);
+                ImGui::PopFont();
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", FR_VERSION);
+                float closeW = ImGui::GetFrameHeight();
+                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - closeW);
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                if (ImGui::Button("X##close", ImVec2(closeW, closeW)))
+                    open = false;
+                ImGui::PopStyleColor();
+                ImVec2 a = ImGui::GetCursorScreenPos();
+                float w = ImGui::GetContentRegionAvail().x;
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                dl->AddRectFilledMultiColor(a, ImVec2(a.x + w, a.y + 2 * scale), IM_COL32(255, 108, 18, 255),
+                                            IM_COL32(168, 38, 4, 40), IM_COL32(168, 38, 4, 40), IM_COL32(255, 108, 18, 255));
+                ImGui::Dummy(ImVec2(w, 4 * scale));
             }
             if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyResizeDown))
             {
                 if (ImGui::BeginTabItem("General")) { ImGui::Spacing(); TabGeneral(); ImGui::EndTabItem(); }
                 if (ImGui::BeginTabItem("Display")) { ImGui::Spacing(); TabDisplay(); ImGui::EndTabItem(); }
                 if (ImGui::BeginTabItem("Graphics")) { ImGui::Spacing(); TabGraphics(); ImGui::EndTabItem(); }
+#if GAME_FR
+                if (ImGui::BeginTabItem("Character")) { ImGui::Spacing(); TabCharacter(); ImGui::EndTabItem(); }
+#endif
 #if GAME_DS
                 if (ImGui::BeginTabItem("Game")) { ImGui::Spacing(); TabGame(); ImGui::EndTabItem(); }
 #endif
@@ -1440,8 +1525,8 @@ namespace
             ImGui::TextDisabled("Saved automatically  \xC2\xB7  F1 closes");
             float quitWidth = ImGui::CalcTextSize("Quit to desktop").x + ImGui::GetStyle().FramePadding.x * 2;
             ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - quitWidth);
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.13f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.17f, 0.18f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.66f, 0.15f, 0.02f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.91f, 0.27f, 0.03f, 1.0f));
             if (ImGui::Button("Quit to desktop"))
                 ImGui::OpenPopup("Quit Fracture?");
             ImGui::PopStyleColor(2);
@@ -1491,6 +1576,7 @@ namespace
         }
         s_immediateDrawer->SetPresenter(presenter);
         s_imgui = std::make_unique<xe::ui::ImGuiDrawer>(s_window->window.get(), 64);
+        LoadOverlayFonts(s_imgui->GetIO());   // before the font texture is built
         s_imgui->SetPresenterAndImmediateDrawer(presenter, s_immediateDrawer.get());
         ApplyPostProcessing();
         if (fr::options::Fullscreen())
