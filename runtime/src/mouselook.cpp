@@ -209,10 +209,18 @@ PPC_FUNC(sub_82ECAA98)
 {
     uint32_t look = ctx.r4.u32;
     __imp__sub_82ECAA98(ctx, base);
+    static std::atomic<int> s_diag{ 0 };
+    if (s_diag.fetch_add(1) == 0)
+        fr::Log("Mouse: look update sub_82ECAA98 runs (component %08X, look %08X; native %d, mouse aim %d, off %d)",
+                ctx.r31.u32, look, int(fr::options::MouseNative()), int(fr::options::MouseAim()), int(Disabled()));
     if (Disabled() || !fr::options::MouseAim() || !fr::options::MouseNative() || !look)
         return;
     double dx, dy;
-    if (!fr::TakeLookDelta(dx, dy))
+    bool got = fr::TakeLookDelta(dx, dy);
+    static std::atomic<int> s_diagGot{ -1 };
+    if (s_diagGot.exchange(int(got)) != int(got))
+        fr::Log("Mouse: native look %s (mouse %s)", got ? "has the mouse" : "has no mouse", got ? "captured" : "not captured");
+    if (!got)
         return;
     // Frame time of the game's input update.
     static double s_last = 0;
@@ -253,5 +261,17 @@ PPC_FUNC(sub_82ECAA98)
     };
     addF(look, rx);
     addF(look + 4, ry);
+}
+#endif
+
+#if GAME_FR
+// Diagnostics: ThirdPersonControlComponent's input update (vtable slot 40).
+extern "C" void __imp__sub_82ECB018(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82ECB018)
+{
+    static std::atomic<int> s_n{ 0 };
+    if (s_n.fetch_add(1) == 0)
+        fr::Log("Mouse: ThirdPersonControlComponent input update runs (component %08X)", ctx.r3.u32);
+    __imp__sub_82ECB018(ctx, base);
 }
 #endif
