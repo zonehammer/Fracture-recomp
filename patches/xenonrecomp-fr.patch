@@ -1,5 +1,5 @@
 diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
-index fa91527..b0741fb 100644
+index fa91527..bd9b5f3 100644
 --- a/XenonRecomp/recompiler.cpp
 +++ b/XenonRecomp/recompiler.cpp
 @@ -525,6 +525,128 @@ bool Recompiler::Recompile(
@@ -449,6 +449,36 @@ index fa91527..b0741fb 100644
          default:
              println("\t__builtin_debugtrap();");
              break;
+@@ -2438,10 +2747,25 @@ bool Recompiler::Recompile(const Function& fn)
+         ++data;
+     }
+ 
+-#if 0
+-    if (insn.opcode == nullptr || (insn.opcode->id != PPC_INST_B && insn.opcode->id != PPC_INST_BCTR && insn.opcode->id != PPC_INST_BLR))
+-        fmt::println("Function at {:X} ends prematurely with instruction {} at {:X}", fn.base, insn.opcode != nullptr ? insn.opcode->name : "INVALID", base - 4);
+-#endif
++    // FR: a function the analyser cut short (its last instruction is a
++    // conditional branch or a call, not b/bctr/blr) runs on into the next
++    // function on real hardware. Without this the generated code returns
++    // there instead: QueryInterface-style casts split at a "bne" returned the
++    // interface pointer unadjusted (PacTurret's cast -> deleting destructor
++    // through the wrong vtable at the end of the tutorial). Emit the
++    // fallthrough as a tail call when the next address is a function.
++    if (insn.opcode != nullptr && insn.opcode->id != PPC_INST_B && insn.opcode->id != PPC_INST_BCTR &&
++        insn.opcode->id != PPC_INST_BLR)
++    {
++        auto nextSymbol = image.symbols.find(base);
++        if (nextSymbol != image.symbols.end() && nextSymbol->address == base && nextSymbol->type == Symbol_Function)
++        {
++            println("\t// fallthrough into 0x{:X}", base);
++            println("\t{}(ctx, base);", nextSymbol->name);
++            println("\treturn;");
++            fmt::println("Function at {:X} falls through into {:X}", fn.base, base);
++        }
++    }
+ 
+     println("}}\n");
+ 
 diff --git a/XenonUtils/ppc_context.h b/XenonUtils/ppc_context.h
 index 31a86cd..c6c0d13 100644
 --- a/XenonUtils/ppc_context.h
