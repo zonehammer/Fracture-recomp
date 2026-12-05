@@ -588,3 +588,22 @@ PPC_FUNC(sub_82F30880)
     __imp__sub_82F30880(ctx, base);
 }
 #endif
+
+// ---- Who writes the turret's +212? ----
+// The constructor (sub_82B3D9B8) sets +212 to 0; at the crash it holds a heap
+// block header (0x73000A10) though no pool hands out memory over it. Every
+// turret's +212 is write-watched from construction: each write is logged with
+// the writer's guest call stack. FR_WATCH_TURRETS=0 turns it off.
+#if GAME_FR
+#include "watch.h"
+extern "C" void __imp__sub_82B3D9B8(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_82B3D9B8)
+{
+    uint32_t obj = ctx.r3.u32;
+    __imp__sub_82B3D9B8(ctx, base);
+    static const bool on = [] { const char* v = std::getenv("FR_WATCH_TURRETS"); return !v || *v != '0'; }();
+    static std::atomic<int> s_n{ 0 };
+    if (on && obj && s_n.fetch_add(1) < 96)
+        fr::watch::Start(obj + 212, 4);
+}
+#endif
