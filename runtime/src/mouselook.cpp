@@ -19,6 +19,7 @@
 // data locks (speed 0) stays locked.
 //
 // FR_NO_NATIVE_LOOK=1 turns it off (direct aim then drives the stick as before).
+#include "game.h"
 #include "input.h"
 #include "log.h"
 #include "memory.h"
