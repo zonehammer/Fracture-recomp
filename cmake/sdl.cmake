@@ -3,14 +3,14 @@
 # Only the joystick side is used: no audio or rendering (the video subsystem is
 # compiled, as SDL's Windows core needs it, but never started). Windows only; the
 # runtime falls back to XInput if SDL is missing or fails to start.
-# Xenia's SDL 2.24. (SDL 2.30, for the DualSense Edge, is on the list for later:
-# FR_SDL_230=ON builds the copy tools/fetch_deps.py fetches. Each version gets its
+# SDL 2.30 (fetched by tools/fetch_deps.py; the DualSense Edge needs 2.26+),
+# or Xenia's 2.24 with -DFR_SDL2_NEW=OFF. Each version gets its
 # own build folder - a folder that held one version's generated headers breaks
 # the other's build.)
-option(FR_SDL_230 "Controllers through SDL 2.30 (thirdparty/SDL2)" OFF)
+option(FR_SDL2_NEW "Controllers through SDL 2.30 (thirdparty/SDL2)" ON)
 set(FR_SDL_DIR ${FR_ROOT}/thirdparty/xenia/third_party/SDL2)
 set(FR_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-xenia)
-if(FR_SDL_230 AND EXISTS ${FR_ROOT}/thirdparty/SDL2/CMakeLists.txt)
+if(FR_SDL2_NEW AND EXISTS ${FR_ROOT}/thirdparty/SDL2/CMakeLists.txt)
     set(FR_SDL_DIR ${FR_ROOT}/thirdparty/SDL2)
     set(FR_SDL_BIN ${CMAKE_BINARY_DIR}/thirdparty/SDL2-230)
 endif()

@@ -316,7 +316,10 @@ extern "C" void __imp__sub_82219C68(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_82219C68)
 {
     uint32_t p = ctx.r3.u32;
-    if (p >= 0x70000000u && p < 0x7F000000u && p >= fr::g_mem.system.High())
+    // Off unless FR_TURRET_WORKAROUND=1: the real cause (occlusion results written
+    // over game memory) is fixed in the renderer; this only hid it.
+    static const bool on = [] { const char* v = std::getenv("FR_TURRET_WORKAROUND"); return v && *v == '1'; }();
+    if (on && p >= 0x70000000u && p < 0x7F000000u && p >= fr::g_mem.system.High())
     {
         static std::atomic<int> s_logged{ 0 };
         if (s_logged.fetch_add(1) < 8)
@@ -340,7 +343,10 @@ PPC_FUNC(sub_82B3DE10)
 {
     uint32_t obj = ctx.r3.u32;
     uint32_t buffer = obj ? fr::Ld32(obj + 212) : 0;
-    if (buffer >= 0x70000000u && buffer < 0x7F000000u && buffer >= fr::g_mem.system.High())
+    static const bool on = [] { const char* v = std::getenv("FR_TURRET_WORKAROUND"); return v && *v == '1'; }();
+    if (buffer >= 0x70000000u && !on)
+        fr::Log("Turret object at 0x%08X is garbage (field +212 = 0x%08X) - memory was overwritten before this", obj, buffer);
+    if (on && buffer >= 0x70000000u && buffer < 0x7F000000u && buffer >= fr::g_mem.system.High())
     {
         static std::atomic<int> s_logged{ 0 };
         if (s_logged.fetch_add(1) < 8)

@@ -1964,7 +1964,12 @@ namespace fr::renderer
             xe::gpu::fr_rt_no_edram_wrap = std::atoi(v) != 0;
         if (const char* v = std::getenv("FR_NATIVE_2X_MSAA"))
             cvars::native_2x_msaa = std::atoi(v) != 0;
-        xe::gpu::fr_real_occlusion = GAME_FNC || GAME_DS || GAME_FR;
+        // Not Fracture: it ran with this setting copied from Fight Night (whose camera
+        // needs it), and the measured results, written back to guest memory a
+        // little later, are the likely cause of its garbage turret objects at the
+        // end of the tutorial (and the missing reticle). Xenia, which runs
+        // Fracture, gives the fixed answer.
+        xe::gpu::fr_real_occlusion = GAME_FNC || GAME_DS;
         if (const char* v = std::getenv("FR_REAL_OCCLUSION"))
             xe::gpu::fr_real_occlusion = std::atoi(v);
         // Skipping render target copies back to an unchanged target: right for
