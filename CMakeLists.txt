@@ -20,6 +20,16 @@ endif()
 file(WRITE ${CMAKE_BINARY_DIR}/fr_version.h.tmp "#pragma once\n#define FR_VERSION \"${FR_VERSION_STRING}\"\n")
 configure_file(${CMAKE_BINARY_DIR}/fr_version.h.tmp ${CMAKE_BINARY_DIR}/generated_include/fr_version.h COPYONLY)
 set(FR_VERSION_INCLUDE ${CMAKE_BINARY_DIR}/generated_include)
+# The same version as numbers, for the exes' version-info block (launcher/versioninfo.rc).
+string(REGEX MATCHALL "[0-9]+" FR_VERSION_PARTS "${FR_VERSION}")
+list(APPEND FR_VERSION_PARTS 0 0 0)
+list(GET FR_VERSION_PARTS 0 FR_VER_MAJOR)
+list(GET FR_VERSION_PARTS 1 FR_VER_MINOR)
+list(GET FR_VERSION_PARTS 2 FR_VER_PATCH)
+file(WRITE ${CMAKE_BINARY_DIR}/fr_version_rc.h.tmp
+     "#pragma once\n#define FR_VER_MAJOR ${FR_VER_MAJOR}\n#define FR_VER_MINOR ${FR_VER_MINOR}\n"
+     "#define FR_VER_PATCH ${FR_VER_PATCH}\n#define FR_VER_STRING \"${FR_VERSION}\"\n")
+configure_file(${CMAKE_BINARY_DIR}/fr_version_rc.h.tmp ${CMAKE_BINARY_DIR}/generated_include/fr_version_rc.h COPYONLY)
 # Re-run configure when the version or the checked-out commit changes.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD)
@@ -169,14 +179,16 @@ if(WIN32)
     # Icon: launcher/game.ico, or your own launcher/launcher.ico (not in git) instead.
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico)
         set_source_files_properties(launcher/launcher.rc PROPERTIES COMPILE_DEFINITIONS FR_LAUNCHER_ICON
-                                    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico)
+                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc")
     else()
         set_source_files_properties(launcher/launcher.rc PROPERTIES
-                                    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/game.ico)
+                                    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/launcher/game.ico;${CMAKE_CURRENT_SOURCE_DIR}/launcher/versioninfo.rc")
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher)
+    target_compile_definitions(FractureLauncher PRIVATE FR_VI_LAUNCHER)
     if(MINGW)
-        target_link_options(FractureLauncher PRIVATE -municode)
+        # Release builds drop the symbol/debug sections (smaller, fewer antivirus false positives).
+        target_link_options(FractureLauncher PRIVATE -municode $<$<CONFIG:Release>:-s>)
     elseif(MSVC)
         target_link_options(FractureLauncher PRIVATE /MANIFEST:NO)
     endif()
@@ -191,10 +203,11 @@ if(WIN32)
     set_target_properties(FractureSetup PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/runtime)
     target_compile_definitions(FractureSetup PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
     target_include_directories(FractureSetup PRIVATE ${FR_VERSION_INCLUDE})
+    target_compile_definitions(FractureSetup PRIVATE FR_VI_SETUP)
     target_link_libraries(FractureSetup PRIVATE comctl32 comdlg32 shell32 ole32 uuid winhttp windowscodecs)
     if(MINGW)
         # One file that runs anywhere (no libc++ / unwind DLLs next to it).
-        target_link_options(FractureSetup PRIVATE -municode -static)
+        target_link_options(FractureSetup PRIVATE -municode -static $<$<CONFIG:Release>:-s>)
     elseif(MSVC)
         # launcher.rc carries the manifest; don't let the linker add a second one.
         target_link_options(FractureSetup PRIVATE /MANIFEST:NO)

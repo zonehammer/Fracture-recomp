@@ -75,7 +75,7 @@ if(WIN32)
     # The game's icon (launcher/game.ico): the exe and its window (Xenia loads MAINICON).
     target_sources(FractureRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/fracturerecomp.rc)
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/fracturerecomp.rc PROPERTIES
-                                OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/launcher/game.ico)
+                                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/launcher/game.ico;${CMAKE_SOURCE_DIR}/launcher/versioninfo.rc")
 endif()
 # XenonUtils headers come via the XenonUtils link (after FrPPC, so the generated
 # ppc_context.h wins over the template of the same name).
@@ -95,6 +95,9 @@ if(WIN32)
         target_link_options(FractureRecomp PRIVATE -Wl,--stack,16777216 -Wl,-Map=$<TARGET_FILE_DIR:FractureRecomp>/FractureRecomp.map)
         # A windowed app (no console window); main() stays the entry point.
         target_link_options(FractureRecomp PRIVATE -Wl,--subsystem,windows)
+        # Release builds drop the symbol/debug sections (the .map above keeps the names for
+        # tools/resolve_profile.py); smaller exe, fewer antivirus false positives.
+        target_link_options(FractureRecomp PRIVATE $<$<CONFIG:Release>:-s>)
     else()
         target_link_libraries(FractureRecomp PRIVATE xinput winmm dxgi mfplat mfreadwrite mfuuid ole32)
         target_link_options(FractureRecomp PRIVATE /MAP:$<TARGET_FILE_DIR:FractureRecomp>/FractureRecomp.map /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)

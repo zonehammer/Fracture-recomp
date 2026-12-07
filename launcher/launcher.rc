@@ -9,3 +9,13 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "launcher.manifest"
 #else
 1 ICON "game.ico"
 #endif
+
+// Version info (Properties > Details): one .rc serves both the launcher and setup.
+#if defined(FR_VI_SETUP)
+#define FR_VI_DESCRIPTION "Fracture Recompiled Setup"
+#define FR_VI_FILENAME    "FractureSetup.exe"
+#else
+#define FR_VI_DESCRIPTION "Fracture Recompiled Launcher"
+#define FR_VI_FILENAME    "FractureLauncher.exe"
+#endif
+#include "versioninfo.rc"
