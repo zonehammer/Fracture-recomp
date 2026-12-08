@@ -63,7 +63,6 @@
 #include "xenia/gpu/d3d12/pipeline_cache.h"
 #include "xenia/gpu/d3d12/fr_colour.h"
 #include "xenia/gpu/d3d12/fr_readback.h"
-#include "xenia/ui/d3d12/d3d12_presenter.h"
 #endif
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/memory.h"
@@ -468,11 +467,6 @@ namespace
         xe::gpu::d3d12::fr_contrast = fr::options::Contrast();
         xe::gpu::d3d12::fr_gamma = fr::options::Gamma();
         xe::gpu::d3d12::fr_saturation = fr::options::Saturation();
-        xe::ui::d3d12::fr_fsr_input = fr::options::FsrInput();
-        {
-            static const uint32_t kTargets[3] = { 0, 1440, 2160 };
-            xe::ui::d3d12::fr_fsr_target_height = kTargets[fr::options::UpscaleTarget()];
-        }
 #endif
         if (!s_graphics)
             return;
@@ -1185,28 +1179,6 @@ namespace
             }
 #endif
 
-#if FR_HAVE_D3D12 && GAME_FR
-            {
-                bool fsr = fr::options::FsrInput();
-                if (RowCheck("OptiScaler hook (FSR 3.1)", &fsr,
-                             "Runs an FSR 3.1 pass each frame (Direct3D 12; on its own it changes nothing) so OptiScaler "
-                             "can hook it: then pick DLSS / FSR / XeSS and frame generation (OptiFG) in OptiScaler's "
-                             "overlay. Put OptiScaler's files next to FractureRecomp.exe."))
-                {
-                    fr::options::SetFsrInput(fsr);
-                    ApplyPostProcessing();
-                }
-                static const char* kTargetNames[] = { "Screen", "1440p", "2160p (4K)" };
-                int target = fr::options::UpscaleTarget();
-                if (RowCombo("Upscale to", &target, kTargetNames, 3,
-                             "With the OptiScaler hook: the size DLSS / FSR upscale the render to. Above your screen it "
-                             "is scaled back down (sharper, costs more)."))
-                {
-                    fr::options::SetUpscaleTarget(target);
-                    ApplyPostProcessing();
-                }
-            }
-#endif
             bool vsync = fr::options::Vsync();
             if (RowCheck("V-Sync", &vsync, "No tearing. Turn off for G-Sync / FreeSync. Takes effect at the next start."))
                 fr::options::SetVsync(vsync);

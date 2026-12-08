@@ -66,12 +66,6 @@ endif()
 
 add_executable(FractureRecomp ${FR_RUNTIME_SOURCES} ${FR_STUBS_CPP})
 if(WIN32)
-    # AMD's FidelityFX DLL for the FSR 3.1 pass OptiScaler hooks (thirdparty/fidelityfx).
-    add_custom_command(TARGET FractureRecomp POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${FR_ROOT}/thirdparty/fidelityfx/amd_fidelityfx_dx12.dll $<TARGET_FILE_DIR:FractureRecomp>)
-endif()
-if(WIN32)
     # The game's icon (launcher/game.ico): the exe and its window (Xenia loads MAINICON).
     target_sources(FractureRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/fracturerecomp.rc)
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/fracturerecomp.rc PROPERTIES

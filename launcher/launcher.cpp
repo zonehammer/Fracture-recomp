@@ -117,7 +117,7 @@ namespace
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kBrightnessValue, kContrast, kContrastValue, kGamma, kGammaValue, kSaturation, kSaturationValue, kFov, kFovValue, kAsyncShaders, kShaderPreload, kLanguage,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin, kFsrInput, kUpscaleTarget,
+        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + fr::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -154,43 +154,6 @@ namespace
     }
 
     HWND Item(int id) { return GetDlgItem(s_window, id); }
-
-    // Resolution choices: with the OptiScaler hook on, DLSS/FSR upscale the
-    // render to the screen, so name each choice by the upscale mode it gives.
-    void RelabelResolution()
-    {
-        HWND combo = Item(kResolution);
-        if (!combo)
-            return;
-        bool hook = SendMessageW(Item(kFsrInput), BM_GETCHECK, 0, 0) == BST_CHECKED;
-        int screenH = GetSystemMetrics(SM_CYSCREEN);
-        int target = int(SendMessageW(Item(kUpscaleTarget), CB_GETCURSEL, 0, 0));
-        if (target == 1) screenH = 1440;
-        else if (target == 2) screenH = 2160;
-        const int heights[3] = { 720, 1440, 2160 };
-        const wchar_t* plain[3] = { L"720p (original)", L"1440p", L"2160p (4K)" };
-        int sel = int(SendMessageW(combo, CB_GETCURSEL, 0, 0));
-        SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-        for (int i = 0; i < 3; ++i)
-        {
-            std::wstring text = plain[i];
-            if (hook && screenH > 0)
-            {
-                double r = double(screenH) / heights[i];
-                const wchar_t* mode =
-                    r >= 2.9 ? L"Ultra Performance (3x)" :
-                    r >= 1.9 ? L"Performance (2x)" :
-                    r >= 1.65 ? L"Balanced (1.7x)" :
-                    r >= 1.4 ? L"Quality (1.5x)" :
-                    r >= 1.05 ? L"Ultra Quality" :
-                    r >= 0.95 ? L"DLAA (native)" : L"Supersampled";
-                text = std::wstring(i == 0 ? L"720p" : i == 1 ? L"1440p" : L"2160p") + L" - " + mode;
-            }
-            SendMessageW(combo, CB_ADDSTRING, 0, LPARAM(text.c_str()));
-        }
-        SendMessageW(combo, CB_SETCURSEL, WPARAM(sel < 0 ? 0 : sel), 0);
-        SendMessageW(combo, CB_SETDROPPEDWIDTH, WPARAM(S(250)), 0);
-    }
     HWND KeyItem(int id) { return GetDlgItem(s_keysWindow, id); }
 
     std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
@@ -604,8 +567,6 @@ namespace
             int pick = Selected(kLanguage);
             s_ini.Set("language", kLanguageIds[pick >= 0 && pick < 6 ? pick : 0]);
         }
-        s_ini.Set("optiscaler_input", Checked(kFsrInput));
-        s_ini.Set("upscale_target", Selected(kUpscaleTarget));
         s_ini.Set("suit_colour", std::max(0, Selected(kSuit)));
         s_ini.Set("plate_shade", std::max(0, Selected(kPlates)));
         s_ini.Set("skin_colour", std::max(0, Selected(kSkin)));
@@ -1510,11 +1471,6 @@ namespace
         Check(kSaveBackups, L"Back up saves at start", 517, 264, ini.Get("save_backups", 1) != 0, 155);
         Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 288, 145, 26, kSaves);
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
-        Check(kFsrInput, L"OptiScaler hook (DLSS / FSR / FG)", 362, 322, ini.Get("optiscaler_input", 0) != 0, 190);
-        Label(L"Upscale", 556, 322, 48);
-        Combo(kUpscaleTarget, 604, 320, 68, { L"Screen", L"1440p", L"4K" },
-              clampIni("upscale_target", 0, 0, 2));
-        RelabelResolution();
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
         Group(L"Picture", 10, 362, 670, 64);
@@ -1595,14 +1551,6 @@ namespace
             case kReportBug: ReportBug(); return 0;
             case kPadTest: OpenPadTest(); return 0;
             case kAchievements: OpenAchievements(); return 0;
-            case kUpscaleTarget:
-                if (HIWORD(wp) == CBN_SELCHANGE)
-                    RelabelResolution();
-                break;
-            case kFsrInput:
-                if (HIWORD(wp) == BN_CLICKED)
-                    RelabelResolution();
-                break;
             case IDCANCEL: DestroyWindow(hwnd); return 0;
             }
             break;
