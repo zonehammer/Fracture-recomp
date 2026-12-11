@@ -1,5 +1,6 @@
-# Fracture Recompiled
+<p align="center"><img src="docs/banner.jpg" alt="Fracture Recompiled - Shattered Edition, native PC port" width="100%"></p>
 
+# Fracture Recompiled
 
 A work-in-progress native Windows port of **Fracture** (Xbox 360, 2008, Day 1 Studios / LucasArts) made by **static
 recompilation**: the game's PowerPC code is translated to C++ and compiled for x64, then
