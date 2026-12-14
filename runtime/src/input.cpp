@@ -1041,38 +1041,103 @@ namespace fr
         return on;
     }
 
-    bool HostPadConnected(uint32_t user)
+    // The controller last pressed or moved (0-3); 0 until another one is used.
+    static uint32_t ActivePad()
     {
-        if (user < 4 && AllPadsConnected())
-            return true;
+        static uint32_t s_active = 0;
+        static uint32_t s_lastPacket[4] = {};
+        static bool s_seen[4] = {};
 #if FR_HAVE_SDL
         if (SdlReady())
         {
             std::lock_guard lock(s_sdlLock);
-            return user == 0 || (user < 4 && s_sdl[user].pad && !s_sdl[user].mirror);
+            for (uint32_t i = 0; i < 4; i++)
+            {
+                auto& slot = s_sdl[i];
+                if (!slot.pad || slot.mirror)
+                {
+                    s_seen[i] = false;
+                    continue;
+                }
+                uint32_t pk = slot.state.packet;
+                if (s_seen[i] && pk != s_lastPacket[i] && i != s_active)
+                {
+                    s_active = i;
+                    Log("Input: controller %u (%s) is now player 1", i + 1, slot.name.c_str());
+                }
+                s_lastPacket[i] = pk;
+                s_seen[i] = true;
+            }
+            if (!s_sdl[s_active].pad || s_sdl[s_active].mirror)
+                for (uint32_t i = 0; i < 4; i++)
+                    if (s_sdl[i].pad && !s_sdl[i].mirror)
+                    {
+                        s_active = i;
+                        break;
+                    }
+            return s_active;
         }
 #endif
 #ifdef _WIN32
-        XINPUT_STATE s;
-        if (XInputRead(user, s))
-            return true;
+        bool activeThere = false;
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            XINPUT_STATE st;
+            if (!XInputRead(i, st))
+            {
+                s_seen[i] = false;
+                continue;
+            }
+            if (i == s_active)
+                activeThere = true;
+            if (s_seen[i] && st.dwPacketNumber != s_lastPacket[i] && i != s_active)
+            {
+                s_active = i;
+                activeThere = true;
+                Log("Input: controller %u is now player 1", i + 1);
+            }
+            s_lastPacket[i] = st.dwPacketNumber;
+            s_seen[i] = true;
+        }
+        if (!activeThere)
+            for (uint32_t i = 0; i < 4; i++)
+                if (s_seen[i])
+                {
+                    s_active = i;
+                    break;
+                }
 #endif
-        return user == 0;   // keyboard / virtual pad
+        return s_active;
+    }
+
+    // One player (from the NeverDead / Splatterhouse recomps): every controller
+    // plugged in drives player 1 (the one last used), and players 2-4 read as
+    // unplugged. On the ROG Ally under Proton, SDL lists Steam's virtual pad as
+    // controller 1 and the real one as controller 2; presses on controller 2
+    // made the game treat them as player 2, who was asked to sign in.
+    bool HostPadConnected(uint32_t user)
+    {
+        if (user < 4 && AllPadsConnected())
+            return true;
+        return user == 0;   // controllers, keyboard and mouse are all player 1
     }
 
     bool HostPadGetState(uint32_t user, HostPadState& out)
     {
         out = {};
         bool connected = user < 4 && AllPadsConnected();
+        if (user != 0)
+            return connected;   // players 2-4: unplugged (one player)
+        uint32_t pad = ActivePad();
 #if FR_HAVE_SDL
         bool viaSdl = SdlReady();
         if (viaSdl)
         {
             std::lock_guard lock(s_sdlLock);
-            if (user < 4 && s_sdl[user].pad && !s_sdl[user].mirror)
+            if (pad < 4 && s_sdl[pad].pad && !s_sdl[pad].mirror)
             {
                 connected = true;
-                out = s_sdl[user].state;
+                out = s_sdl[pad].state;
             }
         }
 #else
@@ -1081,7 +1146,7 @@ namespace fr
         (void)viaSdl;
 #ifdef _WIN32
         XINPUT_STATE s;
-        if (!viaSdl && XInputRead(user, s))
+        if (!viaSdl && XInputRead(pad, s))
         {
             connected = true;
             out.packet = s.dwPacketNumber;
@@ -1094,8 +1159,7 @@ namespace fr
             out.ry = s.Gamepad.sThumbRY;
         }
 #endif
-        if (user != 0)
-            return connected;
+        (void)connected;   // player 1 is always there (keyboard / mouse)
 
         uint16_t extra = 0;
         int16_t klx = 0, kly = 0, krx = 0, kry = 0;
@@ -1160,6 +1224,9 @@ namespace fr
 
     bool HostPadSetVibration(uint32_t user, uint16_t left, uint16_t right)
     {
+        if (user != 0)
+            return false;   // one player
+        user = ActivePad();   // rumble the controller in use
 #if FR_HAVE_SDL
         if (SdlReady())
         {

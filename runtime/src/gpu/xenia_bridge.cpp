@@ -116,17 +116,21 @@ namespace
         // Like Xenia's PhysicalHeap::TriggerCallbacks: the callbacks may invalidate
         // a wider range than the written page (up to 256 KB around it); unwatching
         // what all of them invalidated saves a fault per neighbouring page.
+        // All under s_watchLock, which EnablePhysicalMemoryAccessCallbacks takes
+        // too: otherwise the GPU thread could upload a neighbouring page again and
+        // watch it between the callbacks and the unwatch below, which then removed
+        // that new watch. The GPU kept that page as valid with nothing watching
+        // it, so the game's later writes never reached the GPU (NeverDead: models
+        // drawn from stale data after pausing until a restart, mostly on Proton).
+        std::lock_guard lock(s_watchLock);
+        if (s_watches.empty())
+            return;
         uint64_t first = 0, last = UINT32_MAX;
+        for (auto& w : s_watches)
         {
-            std::lock_guard lock(s_watchLock);
-            if (s_watches.empty())
-                return;
-            for (auto& w : s_watches)
-            {
-                auto r = w->callback(w->context, physStart, length, false);
-                first = std::max<uint64_t>(first, r.first);
-                last = std::min<uint64_t>(last, uint64_t(r.first) + std::max<uint32_t>(r.second, 1) - 1);
-            }
+            auto r = w->callback(w->context, physStart, length, false);
+            first = std::max<uint64_t>(first, r.first);
+            last = std::min<uint64_t>(last, uint64_t(r.first) + std::max<uint32_t>(r.second, 1) - 1);
         }
         uint64_t reqLast = uint64_t(physStart) + length - 1;
         first = std::min<uint64_t>(first, physStart);
@@ -176,7 +180,10 @@ namespace xe
                                                      bool enable_invalidation_notifications, bool)
     {
         if (enable_invalidation_notifications)
+        {
+            std::lock_guard lock(s_watchLock);   // see OnPhysicalWrite
             fr::renderer_host::WatchPhysical(physical_address, length);
+        }
     }
 
     // No native message boxes: log and carry on (FatalError aborts afterwards).
@@ -1318,29 +1325,29 @@ namespace
                 return;
             {
                 // Choices, then "Custom" with a slider for any other rate.
-                static const int kRates[] = { 30, 60, 120, 144, 165, 240, 360 };
+                static const int kRates[] = { 30, 40, 60, 120, 144, 165, 240, 360 };
                 int fps = fr::options::ConfiguredFps();
                 char monitor[40];
                 std::snprintf(monitor, sizeof(monitor), "Match monitor (%d Hz)", fr::options::MonitorRefreshRate());
-                const char* names[] = { monitor, "30 (original)", "60", "120", "144", "165", "240", "360", "Custom" };
+                const char* names[] = { monitor, "30 (original)", "40 (handheld)", "60", "120", "144", "165", "240", "360", "Custom" };
                 static bool custom = false;
-                int index = 8;
+                int index = 9;
                 if (fps == 0)
                     index = 0;
-                for (int i = 0; i < 7; i++)
+                for (int i = 0; i < 8; i++)
                     if (fps == kRates[i])
                         index = i + 1;
                 if (custom)
-                    index = 8;
-                if (RowCombo("Frame rate", &index, names, 9, "The game's own speed is 30 FPS; higher rates keep game time correct."))
+                    index = 9;
+                if (RowCombo("Frame rate", &index, names, 10, "The game's own speed is 30 FPS; higher rates keep game time correct."))
                 {
-                    custom = index == 8;
+                    custom = index == 9;
                     if (index == 0)
                         fr::options::SetFps(0);
-                    else if (index <= 7)
+                    else if (index <= 8)
                         fr::options::SetFps(kRates[index - 1]);
                 }
-                if (index == 8)
+                if (index == 9)
                 {
                     int rate = fps ? fps : fr::options::MonitorRefreshRate(), pick = rate;
                     Row("Custom rate");
@@ -1523,6 +1530,25 @@ namespace
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("Saved automatically  \xC2\xB7  F1 closes");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Handheld preset"))
+                ImGui::OpenPopup("Use the handheld preset?");
+            if (ImGui::BeginPopupModal("Use the handheld preset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            {
+                ImGui::TextUnformatted("For handheld PCs (Ryzen Z1 Extreme and similar):");
+                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, shaders built before play.");
+                ImGui::TextDisabled("The resolution changes at the next start.");
+                ImGui::Spacing();
+                if (ImGui::Button("Apply"))
+                {
+                    fr::options::ApplyHandheldPreset();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel"))
+                    ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
             float quitWidth = ImGui::CalcTextSize("Quit to desktop").x + ImGui::GetStyle().FramePadding.x * 2;
             ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - quitWidth);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.66f, 0.15f, 0.02f, 1.0f));

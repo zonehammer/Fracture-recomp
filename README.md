@@ -22,6 +22,17 @@ nothing derived from the game is ever committed.
 **Early work in progress (0.0.x): not playable yet.** The game's code is recompiled and
 the runtime is being brought up. Follow the commits for progress.
 
+### What's new in 0.0.2
+
+- **Handheld preset** (launcher and F1) for ROG Ally-class PCs: 720p upscaled with AMD
+  FSR, FXAA, 40 FPS, shaders built before play. 40 FPS added to both frame rate lists.
+- **One player:** every controller drives player 1, so a second listed pad (Steam's
+  virtual pad on the Ally) no longer brings up a sign-in prompt.
+- **Fixed models that could break or turn see-through** until a restart (the GPU kept
+  drawing old game memory).
+- **Faster loading and lower CPU use:** fairer lock handover between game threads (big
+  gains under Proton), idle threads no longer spin, network wait fixed.
+
 ## Installing (Windows 10/11, 64-bit)
 
 You need your own Fracture disc image (tested with *Fracture (Europe)*), or the folder of an already extracted disc, and about 6 GB of free space.
