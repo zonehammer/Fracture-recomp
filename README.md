@@ -22,6 +22,10 @@ nothing derived from the game is ever committed.
 **Early work in progress (0.0.x): not playable yet.** The game's code is recompiled and
 the runtime is being brought up. Follow the commits for progress.
 
+### What's new in 0.0.3
+
+- **Setup works on PCs that have LLVM installed** but not Visual Studio's C++ tools.
+
 ### What's new in 0.0.2
 
 - **Handheld preset** (launcher and F1) for ROG Ally-class PCs: 720p upscaled with AMD
