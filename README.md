@@ -22,6 +22,14 @@ nothing derived from the game is ever committed.
 **Early work in progress (0.0.x): not playable yet.** The game's code is recompiled and
 the runtime is being brought up. Follow the commits for progress.
 
+### What's new in 0.0.4
+
+- **Smooth 40 FPS on handhelds and TVs (frame pacing).** With V-Sync on and a frame rate that divides
+  the screen's refresh rate (40 at 120 Hz, 30 or 60 at 60 Hz), every frame now stays on screen for the
+  same time. Before, frames were shown for 2, 3 or 4 refreshes in turn, which looked choppy on
+  fixed-refresh screens such as the ROG Ally X even at a steady 40 FPS.
+- **The Handheld preset now turns V-Sync on** as well (from the next start), so the even pacing applies.
+
 ### What's new in 0.0.3
 
 - **Setup works on PCs that have LLVM installed** but not Visual Studio's C++ tools.
