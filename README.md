@@ -22,6 +22,10 @@ nothing derived from the game is ever committed.
 **Early work in progress (0.0.x): not playable yet.** The game's code is recompiled and
 the runtime is being brought up. Follow the commits for progress.
 
+### What's new in 0.0.5
+
+- **No more automatic screenshots:** the game no longer saves a picture of the screen every 5 seconds next to the exe (several GB on some PCs, and a short hitch each time). You can delete the `frames` folder next to the game's exe.
+
 ### What's new in 0.0.4
 
 - **Smooth 40 FPS on handhelds and TVs (frame pacing).** With V-Sync on and a frame rate that divides
