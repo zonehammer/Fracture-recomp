@@ -22,6 +22,19 @@ nothing derived from the game is ever committed.
 **Early work in progress (0.0.x): not playable yet.** The game's code is recompiled and
 the runtime is being brought up. Follow the commits for progress.
 
+### What's new in 0.0.6
+
+- **Cheats:** Fracture's own four cheats, Invulnerable, Infinite ammo, Extra damage and Special skin,
+  are in the launcher's new Cheats row and the F1 menu's Cheats tab, with no codes to enter.
+- **The F1 menu works with a controller:** hold **Back + Start** (View + Menu; Create + Options on a
+  DualSense) to open or close it. D-pad or left stick moves, A picks, B goes back or closes, LB / RB
+  change tab, the right stick scrolls. The game doesn't see the controller while it's open.
+- **New launcher look:** the Shattered Edition art across the top, like the other recomps' launchers.
+- **Launcher and F1 menu in sync:** Ultrawide, its HUD-in-the-middle option and Native mouse look are
+  now in the launcher too. Both save to the same `fracture.ini`.
+- The diagnostic keys (F3, F7-F10) only work with `FR_DEBUG_KEYS=1` set, so they can't be pressed by
+  accident.
+
 ### What's new in 0.0.5
 
 - **No more automatic screenshots:** the game no longer saves a picture of the screen every 5 seconds next to the exe (several GB on some PCs, and a short hitch each time). You can delete the `frames` folder next to the game's exe.
@@ -60,7 +73,7 @@ You need your own Fracture disc image (tested with *Fracture (Europe)*), or the 
    gets this source code, extracts your disc and builds the game on your PC. The first build
    takes a while (10-30 minutes).
 3. Start **Fracture Recompiled** from the desktop shortcut: the launcher has the settings,
-   then press **Play**. In game, F1 opens the settings overlay.
+   then press **Play**. In game, F1 (or Back + Start on a controller) opens the settings overlay.
 
 The launcher's **Check for updates** / **Update now** gets and builds new releases; your
 saves and settings stay.
