@@ -44,11 +44,15 @@ namespace fr::options
     bool AchievementPopups();
     void SetAchievementPopups(bool v);
     bool Vibration();
-    // Testing cheats (Fracture: the game's own GodMode / InfiniteAmmo, ds_cheats.cpp).
+    // The game's own cheats (fr_cheats.cpp; launcher Cheats, F1 > Cheats).
     bool GodMode();
     void SetGodMode(bool v);
     bool InfiniteAmmo();
     void SetInfiniteAmmo(bool v);
+    bool ExtraDamage();
+    void SetExtraDamage(bool v);
+    bool SpecialSkin();
+    void SetSpecialSkin(bool v);
     // Fracture: particle effects (sparks, the glaive's hits) updated at most
     // 30 times a second above 30 FPS (ds_effects.cpp), fracture.ini effects_30fps.
     bool Effects30();

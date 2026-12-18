@@ -117,7 +117,7 @@ namespace
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kBrightnessValue, kContrast, kContrastValue, kGamma, kGammaValue, kSaturation, kSaturationValue, kFov, kFovValue, kAsyncShaders, kShaderPreload, kLanguage,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin, kHandheld,
+        kMonitor, kPadTest, kAchievements, kSuit, kPlates, kSkin, kHandheld, kGodMode, kInfiniteAmmo, kExtraDamage, kSpecialSkin, kWidescreen, kWidescreenHud, kMouseNative,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + fr::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -138,7 +138,7 @@ namespace
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
     int s_bannerHeight = 0;
-    constexpr int kWindowHeight = 624;   // logical pixels of controls below the banner
+    constexpr int kWindowHeight = 678;   // logical pixels of controls below the banner
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id)
     {
@@ -554,6 +554,13 @@ namespace
         s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
+        s_ini.Set("widescreen", Checked(kWidescreen));
+        s_ini.Set("widescreen_hud", Checked(kWidescreenHud));
+        s_ini.Set("mouse_native", Checked(kMouseNative));
+        s_ini.Set("god_mode", Checked(kGodMode));          // F1 > Cheats has the same four
+        s_ini.Set("infinite_ammo", Checked(kInfiniteAmmo));
+        s_ini.Set("extra_damage", Checked(kExtraDamage));
+        s_ini.Set("special_skin", Checked(kSpecialSkin));
         s_ini.Set("shader_cache", Checked(kShaderCache));
         s_ini.Set("video_mode", Checked(kVideoMode));
         s_ini.Set("achievement_popups", Checked(kPopups));
@@ -1455,7 +1462,8 @@ namespace
         Check(kInvertY, L"Invert Y", 230, 204, ini.Get("mouse_invert_y", 0) != 0, 100);
         Label(L"Mouse sensitivity", 22, 234);
         Slider(kSensitivity, kSensitivityValue, 136, 232, 150, 1, 200, ini.Get("mouse_sensitivity", 50), L"");
-        Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 100);
+        Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 90);
+        Check(kWidescreen, L"Ultrawide", 116, 264, ini.Get("widescreen", 0) != 0, 92);
         Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 260, 110, 26, kKeyboard);
         Label(L"Field of view", 22, 294);
         Slider(kFov, kFovValue, 136, 292, 150, 50, 110, clampIni("field_of_view", 52, 50, 110), L"\u00B0");
@@ -1472,6 +1480,8 @@ namespace
         Check(kSaveBackups, L"Back up saves at start", 517, 264, ini.Get("save_backups", 1) != 0, 155);
         Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 288, 145, 26, kSaves);
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
+        Check(kMouseNative, L"Native mouse look", 362, 324, ini.Get("mouse_native", 1) != 0, 150);
+        Check(kWidescreenHud, L"Ultrawide: HUD in middle", 517, 324, ini.Get("widescreen_hud", 1) != 0, 160);
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
         Group(L"Picture", 10, 362, 670, 64);
@@ -1496,16 +1506,23 @@ namespace
                                      L"Alien grey", L"Alien purple", L"Alien red", L"Gold", L"Inferno" },
               clampIni("skin_colour", 0, 0, 11));
 
-        // Help
-        Group(L"Help", 10, 498, 670, 76);
-        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 518, 150, 26, kCheckUpdates);
-        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 518, 150, 26, kReportBug);
-        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 518, 150, 26, kPadTest);
-        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 518, 150, 26, kAchievements);
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 550, 640, 18, kUpdateText));
+        // Cheats (the game's own; the same tick boxes as F1 > Cheats)
+        Group(L"Cheats", 10, 498, 670, 46);
+        Check(kGodMode, L"Invulnerable", 22, 518, ini.Get("god_mode", 0) != 0, 150);
+        Check(kInfiniteAmmo, L"Infinite ammo", 182, 518, ini.Get("infinite_ammo", 0) != 0, 150);
+        Check(kExtraDamage, L"Extra damage", 342, 518, ini.Get("extra_damage", 0) != 0, 150);
+        Check(kSpecialSkin, L"Special skin", 522, 518, ini.Get("special_skin", 0) != 0, 150);
 
-        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 588, 540, 18, kStatus));
-        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 580, 110, 36, kPlay));
+        // Help
+        Group(L"Help", 10, 552, 670, 76);
+        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 572, 150, 26, kCheckUpdates);
+        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 572, 150, 26, kReportBug);
+        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 572, 150, 26, kPadTest);
+        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 572, 150, 26, kAchievements);
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 604, 640, 18, kUpdateText));
+
+        fr::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 642, 540, 18, kStatus));
+        fr::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 634, 110, 36, kPlay));
         UpdateStatus();
     }
 

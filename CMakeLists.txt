@@ -186,6 +186,10 @@ if(WIN32)
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launcher)
     target_compile_definitions(FractureLauncher PRIVATE FR_VI_LAUNCHER)
+    # The launcher's banner (the project's own art, not the game's) goes next to it.
+    add_custom_command(TARGET FractureLauncher POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher_banner.jpg
+                $<TARGET_FILE_DIR:FractureLauncher>/launcher_banner.jpg)
     if(MINGW)
         # Release builds drop the symbol/debug sections (smaller, fewer antivirus false positives).
         target_link_options(FractureLauncher PRIVATE -municode $<$<CONFIG:Release>:-s>)
